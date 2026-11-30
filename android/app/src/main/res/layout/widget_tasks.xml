@@ -297,7 +297,7 @@
             android:layout_marginTop="4dp"
             android:gravity="center"
             android:textColor="@color/widget_faint"
-            android:textSize="10sp"
+            android:textSize="11sp"
             android:visibility="gone" />
     </LinearLayout>
 </LinearLayout>
