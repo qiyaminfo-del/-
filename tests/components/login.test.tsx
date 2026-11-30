@@ -60,7 +60,7 @@ describe('شاشة الدخول', () => {
     render(<Login />);
     const user = await fillSignIn('a@b.com', 'whatever1');
     await user.click(screen.getByRole('button', { name: 'دخول' }));
-    expect(await screen.findByText(/تعذّر الاتصال/)).toBeInTheDocument();
+    expect(await screen.findByText(/خادم المنصة لا يستجيب/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'دخول' })).toBeEnabled();
   });
 

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { authMessage, dbMessage } from '@/lib/errors';
 import { parseTasks, taskKey } from '@/lib/summary';
 
@@ -9,9 +9,18 @@ describe('authMessage', () => {
     ['User already registered', 'مسجَّل من قبل'],
     ['Password should be at least 6 characters', 'ضعيفة'],
     ['email rate limit exceeded', 'محاولات كثيرة'],
-    ['Failed to fetch', 'تعذّر الاتصال'],
+    ['Failed to fetch', 'خادم المنصة لا يستجيب'],
   ])('%s', (msg, fragment) => {
     expect(authMessage({ message: msg })).toContain(fragment);
+  });
+
+  it('بلا إنترنت على الجهاز نقول ذلك، ومع إنترنت يعمل نقول إن الخادم هو المتوقف', () => {
+    const spy = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    expect(authMessage({ message: 'Failed to fetch' })).toContain('لا يوجد اتصال بالإنترنت على جهازك');
+    expect(dbMessage({ message: 'TypeError: NetworkError' })).toContain('لا يوجد اتصال بالإنترنت على جهازك');
+    spy.mockReturnValue(true);
+    expect(authMessage({ message: 'Failed to fetch' })).toContain('ليست في الإنترنت عندك');
+    spy.mockRestore();
   });
 
   it('أي نص مجهول لا يتسرّب للمستخدم', () => {

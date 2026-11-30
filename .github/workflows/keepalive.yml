@@ -1,0 +1,34 @@
+name: إبقاء قاعدة البيانات نشطة
+
+# مشروع Supabase المجاني يتوقف تلقائيًا إن لم يُستعمل أسبوعًا، فيختفي عنوانه ولا يستطيع أحد الدخول.
+# هذا الفحص يطلب من القاعدة كل يوم قراءة عامة صغيرة (بالمفتاح العام نفسه الموجود في الموقع)
+# فتبقى نشطة، ويفشل بوضوح في GitHub إن توقفت لنعرف فورًا.
+on:
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      SUPABASE_URL: https://dtkuljxftnjrkqvfyqki.supabase.co
+      SUPABASE_PUBLISHABLE_KEY: sb_publishable_b8FrcSpyVKqpUcw2RNBDSg_Y0ZoprLW
+    steps:
+      - name: قراءة صغيرة من القاعدة
+        run: |
+          set -e
+          for i in 1 2 3; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 30 \
+              "$SUPABASE_URL/rest/v1/circles?select=id&limit=1" \
+              -H "apikey: $SUPABASE_PUBLISHABLE_KEY" -H "Authorization: Bearer $SUPABASE_PUBLISHABLE_KEY") || code=000
+            echo "محاولة $i: $code"
+            if [ "$code" = "200" ]; then exit 0; fi
+            sleep 20
+          done
+          echo "::error::قاعدة البيانات لا تستجيب (قد يكون المشروع متوقفًا). افتح supabase.com واضغط Restore project."
+          exit 1
