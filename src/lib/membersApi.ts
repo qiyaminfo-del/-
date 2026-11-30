@@ -1,5 +1,6 @@
 /** استدعاء خادم الأعضاء (api/members) برمز دخول المستخدم الحالي. */
 import { supabase } from '@/lib/supabase';
+import { networkMessage } from '@/lib/errors';
 
 type Action =
   | { action: 'create'; circle_id: string; full_name: string; username: string; password: string; roles: string[] }
@@ -23,6 +24,6 @@ export async function membersApi<T = Record<string, unknown>>(body: Action): Pro
     }
     return { data: json as T };
   } catch {
-    return { error: 'تعذّر الاتصال بالخادم. تحقق من الإنترنت.' };
+    return { error: networkMessage() };
   }
 }

@@ -12,12 +12,25 @@ const AUTH_MESSAGES: [RegExp, string][] = [
   [/password should be at least|weak password|password is too short/i, 'كلمة المرور ضعيفة. استخدم ٨ أحرف على الأقل.'],
   [/rate limit|too many requests|over_email_send_rate_limit/i, 'محاولات كثيرة. انتظر دقيقة ثم أعد المحاولة.'],
   [/invalid email|unable to validate email/i, 'صيغة البريد غير صحيحة.'],
-  [/failed to fetch|network|load failed/i, 'تعذّر الاتصال بالخادم. تحقق من الإنترنت.'],
 ];
+
+const NETWORK = /failed to fetch|network|load failed|fetch failed/i;
+
+/**
+ * فشل الاتصال: إن كان الجهاز بلا إنترنت نقول ذلك، وإلا فالعطل في خادم المنصة لا عند المستخدم
+ * (مثل إيقاف مشروع قاعدة البيانات مؤقتًا)، فلا نطلب منه فحص إنترنت يعمل أصلًا.
+ */
+export function networkMessage(): string {
+  const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
+  return offline
+    ? 'لا يوجد اتصال بالإنترنت على جهازك. اتصل ثم أعد المحاولة.'
+    : 'خادم المنصة لا يستجيب الآن، والمشكلة ليست في الإنترنت عندك. أعد المحاولة بعد قليل، وإن استمرت فأبلغ مدير المنصة.';
+}
 
 export function authMessage(e: ErrorLike | null | undefined): string {
   const msg = e?.message ?? '';
   for (const [re, text] of AUTH_MESSAGES) if (re.test(msg)) return text;
+  if (NETWORK.test(msg)) return networkMessage();
   return 'تعذّر إتمام العملية. أعد المحاولة.';
 }
 
@@ -41,6 +54,6 @@ export function dbMessage(e: ErrorLike | null | undefined): string {
       return 'قيمة بصيغة غير صحيحة.';
   }
   if (/row-level security|permission denied/i.test(msg)) return 'ليست لديك صلاحية لهذه العملية.';
-  if (/failed to fetch|network|load failed/i.test(msg)) return 'تعذّر الاتصال بالخادم. تحقق من الإنترنت.';
+  if (NETWORK.test(msg)) return networkMessage();
   return 'تعذّر إتمام العملية. أعد المحاولة.';
 }
