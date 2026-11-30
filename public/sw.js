@@ -1,10 +1,10 @@
 /**
- * عامل الخدمة لمنصة مجالس: يفتح التطبيق بلا إنترنت.
+ * عامل الخدمة لمنصة قيم: يفتح التطبيق بلا إنترنت.
  * - الصفحة: الشبكة أولًا، وعند الانقطاع النسخة المحفوظة.
  * - ملفات /assets/ (أسماؤها مُبصمة): من الذاكرة أولًا.
  * - طلبات Supabase لا تمر من هنا أبدًا؛ بيانات الحضور يتولاها طابور IndexedDB.
  */
-const CACHE = 'majales-v2';
+const CACHE = 'qiyam-v3';
 const SHELL = ['/', '/index.html', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png'];
 
 self.addEventListener('install', (event) => {

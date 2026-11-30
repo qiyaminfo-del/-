@@ -21,7 +21,7 @@ import {
 import { useApp } from '@/store/session';
 import { clearFailed, failedCount, failedOps, pendingCount, startAutoSync } from '@/lib/offline';
 import { ROLE_LABEL, type RoleKey } from '@/lib/types';
-import { LogoMark, Wordmark } from '@/components/Logo';
+import { Logo } from '@/components/Logo';
 import { Sheet } from '@/components/ui';
 
 interface NavItem {
@@ -152,13 +152,10 @@ export default function Layout() {
 
   const circleSelect = circles.length > 0 && (
     <div className="relative">
-      <Building2
-        size={16}
-        className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-gold-300 lg:text-gold-300"
-      />
+      <Building2 size={16} className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-brand-500" />
       <select
         aria-label="المجلس"
-        className="w-full appearance-none rounded-xl border border-white/10 bg-white/[0.06] py-2.5 pe-3 ps-9 text-sm text-white outline-none transition hover:bg-white/10 focus:border-gold-400/60 lg:block [&>option]:text-ink"
+        className="w-full appearance-none rounded-xl border border-line bg-brand-50/60 py-2.5 pe-3 ps-9 text-sm font-medium text-ink outline-none transition hover:border-brand-200 focus:border-brand-400"
         value={activeCircleId ?? ''}
         onChange={(e) => setActiveCircle(e.target.value)}
       >
@@ -179,48 +176,48 @@ export default function Layout() {
     <div className="min-h-dvh">
       {/* ===== الشريط الجانبي (الشاشات الكبيرة) ===== */}
       <aside
-        className={`fixed inset-y-0 start-0 z-40 hidden flex-col bg-side text-white transition-[width] duration-300 lg:flex ${
+        className={`fixed inset-y-0 start-0 z-40 hidden flex-col border-e border-line bg-side text-ink shadow-[0_0_30px_rgba(13,61,102,0.05)] transition-[width] duration-300 lg:flex ${
           collapsed ? 'w-[84px]' : 'w-[272px]'
         }`}
       >
-        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(420px_260px_at_100%_0%,rgba(201,162,85,0.14),transparent_70%)]" />
+        {/* نقش وإضاءة سماوية خفيفة أعلى الشريط */}
+        <div className="pointer-events-none absolute inset-x-0 top-0 h-48 bg-[radial-gradient(260px_160px_at_50%_0%,rgba(46,195,236,0.16),transparent_70%)]" />
 
-        <div className="relative flex items-center gap-3 px-5 pb-4 pt-6">
-          <LogoMark size={collapsed ? 44 : 40} className="shrink-0" />
-          {!collapsed && <Wordmark className="text-white" />}
-          <button
-            onClick={toggleCollapsed}
-            aria-label={collapsed ? 'توسيع الشريط' : 'طيّ الشريط'}
-            className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg text-white/50 transition hover:bg-white/10 hover:text-white ${
-              collapsed ? 'absolute -start-0 top-7 hidden' : 'ms-auto'
-            }`}
-          >
-            <ChevronsRight size={18} />
-          </button>
+        <div className="relative flex justify-center px-4 pb-3 pt-6">
+          <Logo className={collapsed ? 'h-10' : 'h-[92px]'} />
+          {!collapsed && (
+            <button
+              onClick={toggleCollapsed}
+              aria-label="طيّ الشريط"
+              className="absolute end-3 top-3 grid h-8 w-8 place-items-center rounded-lg text-ink-faint transition hover:bg-brand-50 hover:text-brand-700"
+            >
+              <ChevronsRight size={18} />
+            </button>
+          )}
         </div>
 
         {collapsed && (
           <button
             onClick={toggleCollapsed}
             aria-label="توسيع الشريط"
-            className="relative mx-auto mb-2 grid h-8 w-8 place-items-center rounded-lg text-white/50 transition hover:bg-white/10 hover:text-white"
+            className="relative mx-auto mb-2 grid h-8 w-8 place-items-center rounded-lg text-ink-faint transition hover:bg-brand-50 hover:text-brand-700"
           >
             <ChevronsRight size={18} className="rotate-180" />
           </button>
         )}
 
-        {!collapsed && <div className="relative px-4 pb-3">{circleSelect}</div>}
+        {!collapsed && <div className="relative px-4 pb-2 pt-1">{circleSelect}</div>}
 
         <nav aria-label="التنقل الرئيسي" className="relative flex-1 overflow-y-auto px-3 pb-4">
           {(['daily', 'oversight', 'admin'] as const).map((g) => {
             const items = visible.filter((n) => n.group === g);
             if (!items.length) return null;
             return (
-              <div key={g} className="mt-4 first:mt-1">
+              <div key={g} className="mt-4 first:mt-2">
                 {!collapsed ? (
-                  <p className="mb-1.5 px-3 text-[11px] font-medium tracking-wide text-white/35">{GROUP_LABEL[g]}</p>
+                  <p className="mb-1.5 px-3 text-[11px] font-semibold tracking-wide text-ink-faint">{GROUP_LABEL[g]}</p>
                 ) : (
-                  <div className="mx-4 mb-2 h-px bg-white/10" />
+                  <div className="mx-4 mb-2 h-px bg-line" />
                 )}
                 <ul className="space-y-0.5">
                   {items.map((n) => (
@@ -234,17 +231,19 @@ export default function Layout() {
                             collapsed ? 'justify-center' : ''
                           } ${
                             isActive
-                              ? 'bg-white/[0.09] font-medium text-gold-200'
-                              : 'text-white/70 hover:bg-white/[0.05] hover:text-white'
+                              ? 'bg-brand-50 font-semibold text-brand-700'
+                              : 'text-ink-soft hover:bg-stone-50 hover:text-ink'
                           }`
                         }
                       >
                         {({ isActive }) => (
                           <>
-                            {isActive && (
-                              <span className="absolute inset-y-2 start-0 w-[3px] rounded-full bg-gold-400" />
-                            )}
-                            <n.icon size={20} strokeWidth={isActive ? 2 : 1.7} className="shrink-0" />
+                            {isActive && <span className="absolute inset-y-2 start-0 w-[3px] rounded-full bg-gold-400" />}
+                            <n.icon
+                              size={20}
+                              strokeWidth={isActive ? 2.1 : 1.7}
+                              className={`shrink-0 ${isActive ? 'text-brand-600' : 'text-ink-faint group-hover:text-brand-500'}`}
+                            />
                             <span className={collapsed ? 'sr-only' : ''}>{n.label}</span>
                           </>
                         )}
@@ -257,21 +256,21 @@ export default function Layout() {
           })}
         </nav>
 
-        <div className="relative border-t border-white/10 p-3">
+        <div className="relative border-t border-line p-3">
           {!collapsed && (pendingSync > 0 || failed > 0) && <div className="mb-2 flex flex-wrap gap-1.5 px-1">{sync}</div>}
-          <div className={`flex items-center gap-3 rounded-xl p-2 ${collapsed ? 'justify-center' : ''}`}>
+          <div className={`flex items-center gap-3 rounded-xl p-2 ${collapsed ? 'justify-center' : 'bg-stone-50'}`}>
             <Avatar initial={initial} />
             {!collapsed && (
               <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-medium">{name || 'مستخدم'}</p>
-                <p className="truncate text-xs text-white/45">{topRole ? ROLE_LABEL[topRole] : 'طالب'}</p>
+                <p className="truncate text-sm font-semibold">{name || 'مستخدم'}</p>
+                <p className="truncate text-xs text-ink-soft">{topRole ? ROLE_LABEL[topRole] : 'طالب'}</p>
               </div>
             )}
             <button
               onClick={() => void signOut()}
               aria-label="تسجيل الخروج"
               title="تسجيل الخروج"
-              className="grid h-9 w-9 shrink-0 place-items-center rounded-lg text-white/50 transition hover:bg-white/10 hover:text-rose-200"
+              className="grid h-9 w-9 shrink-0 place-items-center rounded-lg text-ink-faint transition hover:bg-rose-50 hover:text-rose-600"
             >
               <LogOut size={18} />
             </button>
@@ -283,7 +282,7 @@ export default function Layout() {
         {/* ===== الشريط العلوي (الهاتف) ===== */}
         <header className="sticky top-0 z-30 border-b border-line bg-surface/85 backdrop-blur-md lg:hidden">
           <div className="flex items-center gap-2.5 px-4 py-2.5">
-            <LogoMark size={34} />
+            <Logo className="h-10" />
             {circles.length > 0 && (
               <div className="min-w-0 flex-1">
                 <select
@@ -312,7 +311,7 @@ export default function Layout() {
       {/* ===== الشريط السفلي (الهاتف) ===== */}
       <nav
         aria-label="التنقل السفلي"
-        className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-white/92 pb-[env(safe-area-inset-bottom)] shadow-[0_-6px_24px_rgba(13,28,24,0.06)] backdrop-blur-md lg:hidden"
+        className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-white/92 pb-[env(safe-area-inset-bottom)] shadow-[0_-6px_24px_rgba(13,61,102,0.07)] backdrop-blur-md lg:hidden"
       >
         <ul className="mx-auto flex max-w-lg items-stretch justify-around px-1.5 py-1.5">
           {bottomItems.map((n) => (
@@ -322,7 +321,7 @@ export default function Layout() {
                 end={n.to === '/'}
                 className={({ isActive }) =>
                   `flex flex-col items-center gap-0.5 rounded-xl px-1 py-1.5 text-[11px] transition ${
-                    isActive ? 'text-brand-800' : 'text-ink-faint hover:text-ink-soft'
+                    isActive ? 'text-brand-700' : 'text-ink-faint hover:text-ink-soft'
                   }`
                 }
               >
@@ -330,7 +329,7 @@ export default function Layout() {
                   <>
                     <span
                       className={`grid h-8 w-12 place-items-center rounded-full transition ${
-                        isActive ? 'bg-gold-100 text-brand-800' : ''
+                        isActive ? 'bg-brand-50 text-brand-600' : ''
                       }`}
                     >
                       <n.icon size={21} strokeWidth={isActive ? 2.1 : 1.7} />
@@ -392,8 +391,8 @@ function Avatar({ initial, dark = false }: { initial: string; dark?: boolean }):
   return (
     <span
       aria-hidden="true"
-      className={`display grid h-10 w-10 shrink-0 place-items-center rounded-full text-xl ring-1 ${
-        dark ? 'bg-brand-800 text-gold-200 ring-gold-400/40' : 'bg-white/[0.08] text-gold-200 ring-gold-400/40'
+      className={`display grid h-10 w-10 shrink-0 place-items-center rounded-full text-lg ring-2 ${
+        dark ? 'bg-brand-600 text-white ring-brand-200' : 'bg-white text-brand-700 ring-brand-100'
       }`}
     >
       {initial}

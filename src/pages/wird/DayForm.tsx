@@ -113,9 +113,9 @@ export default function DayForm({
         <Empty title={`${level.name} بلا أوراد بعد`} hint="يضيف المدير أو الشيخ عبادات هذا المستوى من تبويب «المستويات»." />
       ) : (
         <>
-          <div className="mb-4 rounded-2xl bg-brand-900 p-5 text-white">
+          <div className="brand-panel mb-4 rounded-2xl p-5 text-white">
             <div className="mb-2 flex items-baseline justify-between">
-              <p className="text-sm text-gold-300">{level.name}</p>
+              <p className="text-sm font-semibold text-gold-100">{level.name}</p>
               <p className="display text-3xl">
                 {done}/{total}
               </p>
