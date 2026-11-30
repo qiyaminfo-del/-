@@ -23,7 +23,7 @@ describe('الجولة التعريفية', () => {
     const targets = steps.map((s) => s.target);
     expect(targets).toEqual([undefined, 'nav:/', 'nav:/wird', 'install', 'help', undefined]);
     expect(steps.find((s) => s.target === 'nav:/wird')!.body).toContain('أورادك اليومية');
-    expect(steps.at(-1)!.body).toContain('«الأوراد»');
+    expect(steps[steps.length - 1].body).toContain('«الأوراد»');
     expect(steps.some((s) => s.target === 'nav:/admin')).toBe(false);
   });
 
@@ -42,7 +42,7 @@ describe('الجولة التعريفية', () => {
     expect(adm.fallbackNote).toContain('المزيد');
     expect(steps.find((s) => s.target === 'nav:/')!.fallback).toBeUndefined();
     expect(steps.some((s) => s.target === 'install')).toBe(false); // مثبّت أصلًا
-    expect(steps.at(-1)!.body).toContain('«الإدارة»');
+    expect(steps[steps.length - 1].body).toContain('«الإدارة»');
     expect(steps.find((s) => s.target === 'nav:/wird')!.body).toContain('مستويات الطلاب');
   });
 
@@ -55,7 +55,7 @@ describe('الجولة التعريفية', () => {
       manyCircles: false,
       canInstall: true,
     });
-    expect(steps.at(-1)!.body).toContain('«قائمتي»');
+    expect(steps[steps.length - 1].body).toContain('«قائمتي»');
   });
 });
 
