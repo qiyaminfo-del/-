@@ -1,9 +1,16 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App';
-import '@fontsource-variable/readex-pro/index.css';
-import '@fontsource-variable/changa/index.css';
+// IBM Plex Sans Arabic (ترخيص OFL مفتوح): نفس خط منصة راصد، بأوزان النص والعناوين فقط
+import '@fontsource/ibm-plex-sans-arabic/400.css';
+import '@fontsource/ibm-plex-sans-arabic/500.css';
+import '@fontsource/ibm-plex-sans-arabic/600.css';
+import '@fontsource/ibm-plex-sans-arabic/700.css';
 import './index.css';
+import { captureInstallPrompt } from '@/lib/install';
+
+// قبل أي شيء: المتصفح يعلن «جاهز للتثبيت» مرة واحدة فقط عند الفتح
+captureInstallPrompt();
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>

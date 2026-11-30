@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">قيم</string>
+    <string name="title_activity_main">قيم</string>
+    <string name="package_name">com.qiyam.app</string>
+    <string name="custom_url_scheme">com.qiyam.app</string>
+    <string name="widget_title">مهامي</string>
+    <string name="widget_description">ما عليك الآن في برنامج قيم</string>
+</resources>

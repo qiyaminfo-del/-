@@ -1,20 +1,42 @@
-import { useEffect } from 'react';
+import { lazy, useEffect, type ComponentType } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { useApp } from '@/store/session';
 import Layout from '@/components/Layout';
 import { Loading } from '@/components/ui';
 import Login from '@/pages/Login';
 import Home from '@/pages/Home';
-import MyList from '@/pages/MyList';
-import Attendance from '@/pages/Attendance';
-import Fees from '@/pages/Fees';
-import Tasks from '@/pages/Tasks';
-import Summaries from '@/pages/Summaries';
-import SessionReport from '@/pages/SessionReport';
-import TeamReport from '@/pages/TeamReport';
-import Admin from '@/pages/Admin';
-import Wird from '@/pages/Wird';
-import Reports from '@/pages/Reports';
+
+// كل صفحة تُحمَّل عند فتحها فقط، فتفتح شاشة الدخول والرئيسية أسرع على شبكات الجوال.
+// بعد نشر نسخة جديدة قد تختفي ملفات النسخة القديمة؛ فنعيد تحميل الصفحة مرة واحدة لنأخذ الجديدة.
+function lazyPage(load: () => Promise<{ default: ComponentType }>) {
+  return lazy(() =>
+    load().then(
+      (m) => {
+        sessionStorage.removeItem('qiyam.chunk-reload');
+        return m;
+      },
+      (err) => {
+        if (!sessionStorage.getItem('qiyam.chunk-reload')) {
+          sessionStorage.setItem('qiyam.chunk-reload', '1');
+          window.location.reload();
+          return new Promise<never>(() => {});
+        }
+        throw err;
+      },
+    ),
+  );
+}
+
+const MyList = lazyPage(() => import('@/pages/MyList'));
+const Attendance = lazyPage(() => import('@/pages/Attendance'));
+const Fees = lazyPage(() => import('@/pages/Fees'));
+const Tasks = lazyPage(() => import('@/pages/Tasks'));
+const Summaries = lazyPage(() => import('@/pages/Summaries'));
+const SessionReport = lazyPage(() => import('@/pages/SessionReport'));
+const TeamReport = lazyPage(() => import('@/pages/TeamReport'));
+const Admin = lazyPage(() => import('@/pages/Admin'));
+const Wird = lazyPage(() => import('@/pages/Wird'));
+const Reports = lazyPage(() => import('@/pages/Reports'));
 
 export default function App() {
   const { loading, auth, init } = useApp();
