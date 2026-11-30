@@ -210,23 +210,22 @@ export default function Home() {
       />
 
       {session && (
-        <section className="relative mb-8 overflow-hidden rounded-3xl bg-brand-900 p-6 text-white shadow-lift animate-rise sm:p-8">
-          <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(520px_280px_at_90%_-10%,rgba(201,162,85,0.28),transparent_70%),radial-gradient(420px_300px_at_0%_120%,rgba(75,119,103,0.4),transparent_70%)]" />
+        <section className="brand-panel relative mb-8 overflow-hidden rounded-3xl p-6 text-white shadow-lift animate-rise sm:p-8">
           <div className="relative flex flex-wrap items-end justify-between gap-5">
             <div>
-              <p className="mb-2 flex items-center gap-2 text-sm text-gold-300">
+              <p className="mb-2 flex items-center gap-2 text-sm text-gold-200">
                 <CalendarDays size={16} />
                 المجلس القادم
               </p>
               <p className="display text-[30px] leading-tight sm:text-[38px]">{formatDateTime(session.held_at)}</p>
               {(circle?.location || circle?.name) && (
-                <p className="mt-2 flex items-center gap-2 text-sm text-white/60">
+                <p className="mt-2 flex items-center gap-2 text-sm text-white/80">
                   <MapPin size={15} />
                   {[circle?.name, circle?.location].filter(Boolean).join(' · ')}
                 </p>
               )}
             </div>
-            <span className="chip bg-white/10 text-gold-200 ring-1 ring-inset ring-white/15">
+            <span className="chip bg-white text-brand-700 ring-0">
               {relativeDay(session.held_at)}
             </span>
           </div>

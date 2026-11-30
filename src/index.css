@@ -5,7 +5,10 @@
 :root {
   /* الخطوط: لتبديلها غيّر هذين المتغيّرين فقط (الخطوط المحزَّمة مفتوحة الترخيص OFL) */
   --font-sans: 'Readex Pro Variable', 'IBM Plex Sans Arabic', system-ui, sans-serif;
-  --font-display: 'Markazi Text', 'Noto Naskh Arabic', 'Readex Pro Variable', serif;
+  --font-display: 'Changa Variable', 'Readex Pro Variable', sans-serif;
+  /* نقش زهري خفيف من روح لوحة البرنامج (أزرق للصفحة، أبيض للمساحات الزرقاء) */
+  --pattern: url('./assets/pattern.svg');
+  --pattern-light: url('./assets/pattern-light.svg');
 }
 
 @layer base {
@@ -17,13 +20,13 @@
     @apply bg-surface text-ink font-sans antialiased;
     font-weight: 400;
     line-height: 1.7;
-    /* خلفية بإضاءة خفيفة تعطي عمقًا بلا ضجيج */
-    background-image: radial-gradient(1200px 520px at 100% -10%, rgba(201, 162, 85, 0.09), transparent 60%),
-      radial-gradient(900px 480px at -10% 110%, rgba(55, 95, 81, 0.07), transparent 60%);
-    background-attachment: fixed;
+    /* أزرق فاتح بنقش زهري خافت وإضاءة سماوية، كخلفية لوحة البرنامج */
+    background-image: radial-gradient(1100px 520px at 100% -10%, rgba(46, 195, 236, 0.12), transparent 60%),
+      radial-gradient(900px 480px at -10% 110%, rgba(4, 117, 191, 0.08), transparent 60%), var(--pattern);
+    background-attachment: fixed, fixed, fixed;
   }
   ::selection {
-    background: rgba(177, 138, 61, 0.28);
+    background: rgba(4, 117, 191, 0.2);
   }
   input,
   select,
@@ -32,7 +35,7 @@
     font: inherit;
   }
   :focus-visible {
-    outline: 2px solid theme('colors.gold.400');
+    outline: 2px solid theme('colors.brand.400');
     outline-offset: 2px;
     border-radius: 0.5rem;
   }
@@ -54,14 +57,14 @@
     @apply rounded-2xl border border-line bg-white shadow-card;
   }
   .card-link {
-    @apply card transition duration-200 hover:-translate-y-px hover:shadow-lift hover:border-stone-300;
+    @apply card transition duration-200 hover:-translate-y-px hover:shadow-lift hover:border-brand-200;
   }
   .btn {
     @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-medium
            transition duration-150 active:scale-[.98] disabled:pointer-events-none disabled:opacity-40;
   }
   .btn-primary {
-    @apply btn bg-brand-800 text-white shadow-[0_1px_0_rgba(255,255,255,.12)_inset,0_1px_2px_rgba(13,28,24,.25)]
+    @apply btn bg-brand-600 text-white shadow-[0_1px_0_rgba(255,255,255,.18)_inset,0_2px_6px_rgba(4,117,191,.28)]
            hover:bg-brand-700;
   }
   .btn-ghost {
@@ -71,7 +74,7 @@
     @apply btn bg-gold-500 text-white hover:bg-gold-600;
   }
   .btn-wa {
-    @apply btn bg-[#2f8f5b] text-white hover:bg-[#287a4d];
+    @apply btn bg-[#1f9d5c] text-white hover:bg-[#17854d];
   }
   .field {
     @apply w-full rounded-xl border border-line bg-white px-3.5 py-2.5 text-[15px] text-ink outline-none
@@ -88,6 +91,7 @@
   .display {
     font-family: var(--font-display);
     font-weight: 700;
+    line-height: 1.25;
     letter-spacing: 0;
   }
 }
@@ -120,4 +124,11 @@
   .no-print {
     display: none !important;
   }
+}
+
+/* مساحة بلون الشعار بنقش أبيض خافت (بطاقة المجلس القادم، لوحة الدخول، بطاقة الأوراد) */
+.brand-panel {
+  background-color: #0475bf;
+  background-image: radial-gradient(520px 300px at 90% -10%, rgba(46, 195, 236, 0.45), transparent 70%),
+    radial-gradient(420px 320px at 0% 120%, rgba(10, 39, 71, 0.45), transparent 70%), var(--pattern-light);
 }

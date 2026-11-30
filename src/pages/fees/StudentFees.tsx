@@ -336,7 +336,7 @@ function PaySheet({
             key={m}
             onClick={() => setMethod(m)}
             aria-pressed={method === m}
-            className={`btn py-2.5 ${method === m ? 'bg-brand-800 text-white' : 'border border-line bg-white'}`}
+            className={`btn py-2.5 ${method === m ? 'bg-brand-600 text-white' : 'border border-line bg-white'}`}
           >
             {METHOD_LABEL[m]}
           </button>

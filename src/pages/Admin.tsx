@@ -34,7 +34,7 @@ export default function Admin() {
             aria-selected={tab === t.key}
             onClick={() => setTab(t.key)}
             className={`flex flex-1 items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-sm font-medium transition ${
-              tab === t.key ? 'bg-brand-800 text-white shadow-sm' : 'text-ink-soft hover:bg-stone-50'
+              tab === t.key ? 'bg-brand-600 text-white shadow-sm' : 'text-ink-soft hover:bg-stone-50'
             }`}
           >
             <t.icon size={16} />

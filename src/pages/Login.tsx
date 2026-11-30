@@ -1,20 +1,41 @@
 import { useState } from 'react';
-import { Loader2, ShieldCheck, UsersRound, Wallet } from 'lucide-react';
+import { BookOpenCheck, ClipboardCheck, Loader2, Trophy } from 'lucide-react';
 import { supabase, isConfigured } from '@/lib/supabase';
 import { authMessage } from '@/lib/errors';
 import { toLoginEmail } from '@/lib/members';
-import { LogoMark, Wordmark } from '@/components/Logo';
+import { Logo } from '@/components/Logo';
 
 const MIN_PASSWORD = 8;
 
 const POINTS = [
-  { icon: UsersRound, title: 'تواصل وحضور بلا ضياع', text: 'كل مسؤول يرى طلابه فقط، والحضور يعمل حتى بلا إنترنت.' },
-  { icon: Wallet, title: 'رسوم بإيصالات لا تُحذف', text: 'التصحيح بقيد عكسي يبقى في السجل باسم من أجراه.' },
-  { icon: ShieldCheck, title: 'صلاحيات محكمة', text: 'الحجب في قاعدة البيانات نفسها، لا في الواجهة.' },
+  { icon: BookOpenCheck, text: 'أوراد يومية بمستويات تناسب كل طالب' },
+  { icon: ClipboardCheck, text: 'حضور وغياب بالدقيقة، حتى بلا إنترنت' },
+  { icon: Trophy, text: 'تقارير التزام واضحة للشيخ والفريق' },
 ];
 
-/** نقش نجمي ثماني خافت يُكرَّر كخلفية */
-const PATTERN = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='72' height='72' viewBox='0 0 72 72' fill='none' stroke='%23ffffff' stroke-opacity='.06' stroke-width='1'%3E%3Cpath d='M36 6l8.5 15.5L60 14l-7.5 15.5L66 36l-13.5 6.5L60 58l-15.5-7.5L36 66l-8.5-15.5L12 58l7.5-15.5L6 36l13.5-6.5L12 14l15.5 7.5z'/%3E%3C/svg%3E")`;
+/** رايات احتفالية تتدلّى أعلى اللوحة (رسم أصلي بروح لوحة البرنامج) */
+function Bunting({ className = '' }: { className?: string }) {
+  const colors = ['#ffffff', '#f48fbd', '#7fdcf6', '#ffd1e6', '#ffffff', '#2ec3ec', '#f48fbd', '#bfeefc'];
+  const flags = Array.from({ length: 16 }, (_, i) => i);
+  return (
+    <svg viewBox="0 0 640 70" preserveAspectRatio="none" aria-hidden="true" className={className}>
+      <path d="M0 8 Q320 46 640 8" fill="none" stroke="rgba(255,255,255,.55)" strokeWidth="1.5" />
+      {flags.map((i) => {
+        const x = 20 + i * 38.5;
+        const t = x / 640;
+        const y = 8 + 4 * 38 * t * (1 - t); // على منحنى الحبل
+        return (
+          <path
+            key={i}
+            d={`M${x - 13} ${y} L${x + 13} ${y} L${x} ${y + 26} Z`}
+            fill={colors[i % colors.length]}
+            fillOpacity={0.92}
+          />
+        );
+      })}
+    </svg>
+  );
+}
 
 export default function Login() {
   const [mode, setMode] = useState<'signin' | 'signup'>('signin');
@@ -59,7 +80,7 @@ export default function Login() {
     return (
       <div className="grid min-h-dvh place-items-center p-6">
         <div className="card max-w-md p-8">
-          <LogoMark size={44} />
+          <Logo className="h-16" />
           <h1 className="display mt-4 text-3xl">خطوة إعداد واحدة</h1>
           <p className="mt-2 text-sm leading-7 text-ink-soft">
             لم تُضبط مفاتيح Supabase بعد. انسخ ملف <code>.env.example</code> إلى <code>.env</code> وضع فيه
@@ -75,53 +96,50 @@ export default function Login() {
 
   return (
     <div className="grid min-h-dvh lg:grid-cols-[1.1fr_1fr]">
-      {/* ===== اللوحة التعريفية ===== */}
-      <section
-        className="relative hidden overflow-hidden bg-side text-white lg:flex lg:flex-col lg:justify-between lg:p-14"
-        style={{ backgroundImage: PATTERN }}
-      >
-        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(640px_420px_at_85%_0%,rgba(201,162,85,0.2),transparent_70%),radial-gradient(520px_420px_at_0%_100%,rgba(75,119,103,0.28),transparent_70%)]" />
-        <div className="relative flex items-center gap-3">
-          <LogoMark size={46} />
-          <Wordmark className="text-white" />
-        </div>
+      {/* ===== اللوحة التعريفية بهوية البرنامج ===== */}
+      <section className="brand-panel relative hidden overflow-hidden text-white lg:flex lg:flex-col lg:items-center lg:justify-center lg:px-14 lg:pb-12 lg:pt-24">
+        <Bunting className="absolute inset-x-0 top-0 h-16 w-full" />
 
-        <div className="relative max-w-lg">
-          <p className="mb-4 text-sm font-medium text-gold-300">منصة المجالس العلمية التربوية</p>
-          <h2 className="display text-[54px] leading-[1.15] text-white">
-            إدارة المجلس
+        <div className="relative flex w-full max-w-lg flex-col items-center text-center">
+          <Logo variant="white" className="h-44 drop-shadow-[0_8px_24px_rgba(10,39,71,0.25)]" />
+
+          <p className="display mt-6 text-[26px] leading-snug">
+            برنامج تربوي يهدف إلى
             <br />
-            <span className="text-gold-300">بهدوء وإتقان</span>
-          </h2>
-          <ul className="mt-12 space-y-6">
+            <span className="text-gold-200">متابعة الأساسيات والتمسك بها</span>
+          </p>
+
+          <figure className="mt-8 w-full rounded-3xl bg-white/[0.12] px-7 py-6 ring-1 ring-inset ring-white/25 backdrop-blur-sm">
+            <figcaption className="text-sm text-white/75">قال الإمام أبو عمرو الأوزاعي</figcaption>
+            <blockquote className="mt-2 text-[22px] font-bold leading-relaxed">«ليس هذا زمان تعلم، هذا زمان تمسك»</blockquote>
+            <p className="mt-2 text-xs leading-6 text-white/70">
+              ومعنى كلامه: أن الناس أحوج إلى التمسك بما علموا منهم إلى معرفة المزيد
+            </p>
+          </figure>
+
+          <ul className="mt-8 grid w-full gap-2.5 text-start">
             {POINTS.map((p) => (
-              <li key={p.title} className="flex gap-4">
-                <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-white/[0.07] text-gold-300 ring-1 ring-white/10">
-                  <p.icon size={21} strokeWidth={1.6} />
+              <li key={p.text} className="flex items-center gap-3 rounded-2xl bg-white/[0.08] px-4 py-3 ring-1 ring-inset ring-white/15">
+                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-white text-brand-600">
+                  <p.icon size={18} strokeWidth={1.9} />
                 </span>
-                <div>
-                  <p className="font-medium">{p.title}</p>
-                  <p className="mt-0.5 text-sm leading-7 text-white/55">{p.text}</p>
-                </div>
+                <span className="text-sm font-medium">{p.text}</span>
               </li>
             ))}
           </ul>
         </div>
-
-        <p className="relative text-xs text-white/35">مجالس · للاستخدام الداخلي للفريق والطلاب</p>
       </section>
 
       {/* ===== النموذج ===== */}
       <section className="flex flex-col justify-center px-6 py-10 sm:px-12">
         <div className="mx-auto w-full max-w-sm animate-rise">
-          <div className="mb-8 flex items-center gap-3 lg:hidden">
-            <LogoMark size={44} />
-            <Wordmark />
+          <div className="mb-6 flex justify-center lg:hidden">
+            <Logo className="h-28" />
           </div>
 
-          <h1 className="display text-[40px] leading-tight">{isSignin ? 'أهلًا بعودتك' : 'إنشاء حساب'}</h1>
+          <h1 className="display text-[38px] leading-tight">{isSignin ? 'أهلًا بك في قيم' : 'إنشاء حساب'}</h1>
           <p className="mb-7 mt-1.5 text-sm text-ink-soft">
-            {isSignin ? 'ادخل لمتابعة عملك في المجلس.' : 'أنشئ حسابك ثم يُسنِد لك المدير دورك.'}
+            {isSignin ? 'ادخل لمتابعة أورادك وحضورك، أو عملك في الفريق.' : 'أنشئ حسابك ثم يُسنِد لك المدير دورك.'}
           </p>
 
           <form onSubmit={submit} noValidate={false}>

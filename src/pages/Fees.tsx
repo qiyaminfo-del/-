@@ -131,7 +131,7 @@ export default function Fees() {
             aria-selected={filter === f.key}
             onClick={() => setFilter(f.key)}
             className={`chip shrink-0 border px-3 py-1.5 text-sm ${
-              filter === f.key ? 'border-brand-700 bg-brand-800 text-white' : 'border-line bg-white text-ink-soft'
+              filter === f.key ? 'border-brand-600 bg-brand-600 text-white' : 'border-line bg-white text-ink-soft'
             }`}
           >
             {f.label}
