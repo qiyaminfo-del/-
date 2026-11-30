@@ -23,6 +23,7 @@ import {
 import { Card, Chip, Empty, Loading, PageHead } from '@/components/ui';
 import { formatDateTime, relativeDay } from '@/lib/format';
 import { ROLE_LABEL, TASK_TYPE_LABEL, type ProgressState, type Task } from '@/lib/types';
+import { updateWidget, type WidgetItem } from '@/lib/nativeApp';
 
 const DUTY_ICON: Record<string, LucideIcon> = {
   '/my-list': PhoneCall,
@@ -157,6 +158,7 @@ export default function Home() {
     }
 
     // تكاليف الطالب نفسه
+    let mine2: (Task & { state: ProgressState })[] = [];
     if (session) {
       const { data: tasks } = await supabase.from('tasks').select('*').eq('session_id', session.id);
       const ids = (tasks ?? []).map((t) => t.id as string);
@@ -168,11 +170,29 @@ export default function Home() {
             .in('task_id', ids)
         : { data: [] as { task_id: string; state: ProgressState }[] };
       const map = new Map((mineProg ?? []).map((p) => [p.task_id as string, p.state as ProgressState]));
-      setMyTasks(((tasks ?? []) as Task[]).map((t) => ({ ...t, state: map.get(t.id) ?? 'not_started' })));
+      mine2 = ((tasks ?? []) as Task[]).map((t) => ({ ...t, state: map.get(t.id) ?? 'not_started' }));
+      setMyTasks(mine2);
     }
 
     setDuties(out);
-  }, [activeCircleId, profile, roles, steward, session]);
+
+    // ويدجت الشاشة الرئيسية (تطبيق أندرويد فقط): المسؤوليات أولًا، ثم تكاليفي غير المنجزة، ثم الأوراد
+    const isStaff = mine.size > 0 && [...mine].some((r) => r !== 'student');
+    const items: WidgetItem[] = [
+      ...out.filter((d) => d.tone !== 'good' && d.to !== '/report' && d.to !== '/team').map((d) => ({ ...d, path: d.to })),
+      ...mine2
+        .filter((t) => t.state !== 'done')
+        .map((t) => ({ title: t.title, detail: TASK_TYPE_LABEL[t.type], tone: 'warn' as const, path: '/' })),
+    ];
+    if (!isStaff) items.push({ title: 'أوراد اليوم', detail: 'علّم على ما أنجزته اليوم', tone: 'neutral', path: '/wird' });
+    void updateWidget({
+      name: profile.full_name?.split(' ')[0] ?? '',
+      circle: circles.find((c) => c.id === activeCircleId)?.name ?? '',
+      next: session ? formatDateTime(session.held_at) : '',
+      items,
+      at: Date.now(),
+    });
+  }, [activeCircleId, profile, roles, steward, session, circles]);
 
   useEffect(() => {
     void load();

@@ -26,7 +26,19 @@ export default defineConfig({
     ],
   },
   // لا تضمين لأي ملف داخل الـ JS/CSS (data:) كي تبقى سياسة CSP صارمة (الخطوط من 'self' فقط)
-  build: { assetsInlineLimit: 0 },
+  build: {
+    assetsInlineLimit: 0,
+    rollupOptions: {
+      output: {
+        // المكتبات في ملفات مستقلة لا تتغير بين النشرات، فيبقيها المتصفح محفوظة ولا يعيد تنزيلها
+        manualChunks(id: string) {
+          if (/node_modules[\/]@supabase[\/]/.test(id)) return 'supabase';
+          if (/node_modules[\/](react|react-dom|scheduler|react-router|zustand)[\/]/.test(id)) return 'react';
+          return undefined;
+        },
+      },
+    },
+  },
   server: { port: 5173 },
   preview: { headers: securityHeaders() },
   test: {

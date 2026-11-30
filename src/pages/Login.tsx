@@ -4,6 +4,7 @@ import { supabase, isConfigured } from '@/lib/supabase';
 import { authMessage } from '@/lib/errors';
 import { toLoginEmail } from '@/lib/members';
 import { Logo } from '@/components/Logo';
+import { InstallApp } from '@/components/InstallApp';
 
 const MIN_PASSWORD = 8;
 
@@ -101,7 +102,7 @@ export default function Login() {
         <Bunting className="absolute inset-x-0 top-0 h-16 w-full" />
 
         <div className="relative flex w-full max-w-lg flex-col items-center text-center">
-          <Logo variant="white" className="h-44 drop-shadow-[0_8px_24px_rgba(10,39,71,0.25)]" />
+          <Logo variant="white" lazy className="h-44 drop-shadow-[0_8px_24px_rgba(10,39,71,0.25)]" />
 
           <p className="display mt-6 text-[26px] leading-snug">
             برنامج تربوي يهدف إلى
@@ -134,7 +135,7 @@ export default function Login() {
       <section className="flex flex-col justify-center px-6 py-10 sm:px-12">
         <div className="mx-auto w-full max-w-sm animate-rise">
           <div className="mb-6 flex justify-center lg:hidden">
-            <Logo className="h-28" />
+            <Logo lazy className="h-28" />
           </div>
 
           <h1 className="display text-[38px] leading-tight">{isSignin ? 'أهلًا بك في قيم' : 'إنشاء حساب'}</h1>
@@ -228,6 +229,7 @@ export default function Login() {
           </form>
         </div>
       </section>
+      <InstallApp placement="login" />
     </div>
   );
 }

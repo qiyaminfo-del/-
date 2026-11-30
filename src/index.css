@@ -4,8 +4,8 @@
 
 :root {
   /* الخطوط: لتبديلها غيّر هذين المتغيّرين فقط (الخطوط المحزَّمة مفتوحة الترخيص OFL) */
-  --font-sans: 'Readex Pro Variable', 'IBM Plex Sans Arabic', system-ui, sans-serif;
-  --font-display: 'Changa Variable', 'Readex Pro Variable', sans-serif;
+  --font-sans: 'IBM Plex Sans Arabic', system-ui, sans-serif;
+  --font-display: 'IBM Plex Sans Arabic', system-ui, sans-serif;
   /* نقش زهري خفيف من روح لوحة البرنامج (أزرق للصفحة، أبيض للمساحات الزرقاء) */
   --pattern: url('./assets/pattern.svg');
   --pattern-light: url('./assets/pattern-light.svg');
@@ -13,6 +13,8 @@
 
 @layer base {
   html {
+    /* حروف IBM Plex Sans Arabic أصغر بصريًا من غيرها؛ نكبّر الأساس قليلًا ليبقى النص مريحًا للقراءة */
+    font-size: 106.25%;
     -webkit-text-size-adjust: 100%;
     scroll-behavior: smooth;
   }

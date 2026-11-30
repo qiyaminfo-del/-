@@ -1,11 +1,13 @@
 import { NavLink, Outlet } from 'react-router-dom';
-import { useEffect, useState, type ReactNode } from 'react';
+import { Suspense, useEffect, useState, type ReactNode } from 'react';
 import {
   BookOpenCheck,
   Building2,
   ChartPie,
   ChartColumn,
   ChevronsRight,
+  CircleHelp,
+  Download,
   ClipboardCheck,
   Ellipsis,
   House,
@@ -22,7 +24,11 @@ import { useApp } from '@/store/session';
 import { clearFailed, failedCount, failedOps, pendingCount, startAutoSync } from '@/lib/offline';
 import { ROLE_LABEL, type RoleKey } from '@/lib/types';
 import { Logo } from '@/components/Logo';
-import { Sheet } from '@/components/ui';
+import { Loading, Sheet } from '@/components/ui';
+import { Tour, startTour } from '@/components/Tour';
+import { InstallApp } from '@/components/InstallApp';
+import { openInstall, useInstall } from '@/lib/install';
+import { buildTourSteps } from '@/lib/tourSteps';
 
 interface NavItem {
   to: string;
@@ -86,6 +92,7 @@ export default function Layout() {
   const [failed, setFailed] = useState(0);
   const [collapsed, setCollapsed] = useState(readCollapsed);
   const [more, setMore] = useState(false);
+  const { installed } = useInstall();
 
   useEffect(() => {
     const refresh = () => {
@@ -151,7 +158,7 @@ export default function Layout() {
   );
 
   const circleSelect = circles.length > 0 && (
-    <div className="relative">
+    <div className="relative" data-tour="circle">
       <Building2 size={16} className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-brand-500" />
       <select
         aria-label="المجلس"
@@ -171,6 +178,47 @@ export default function Layout() {
   // الشريط السفلي للهاتف: أول ٤ شاشات + «المزيد» إن زادت عن ٥
   const bottomItems = visible.length > 5 ? visible.slice(0, 4) : visible;
   const overflow = visible.length > 5 ? visible.slice(4) : [];
+
+  const staff = here.some((r) => r.role !== 'student');
+  const tourSteps = buildTourSteps({
+    items: visible,
+    overflow: overflow.map((n) => n.to),
+    isStaff: staff,
+    isAdmin,
+    manyCircles: circles.length > 1,
+    canInstall: !installed,
+  });
+
+  const helpButtons = (iconOnly: boolean) => (
+    <>
+      <button
+        onClick={startTour}
+        data-tour="help"
+        aria-label="جولة تعريفية"
+        title="جولة تعريفية"
+        className={`flex items-center gap-2 rounded-lg text-sm text-ink-soft transition hover:bg-brand-50 hover:text-brand-700 ${
+          iconOnly ? 'grid h-9 w-9 place-items-center' : 'flex-1 justify-center gap-1.5 whitespace-nowrap px-1.5 py-2 text-[13px]'
+        }`}
+      >
+        <CircleHelp size={18} />
+        {!iconOnly && 'جولة تعريفية'}
+      </button>
+      {!installed && (
+        <button
+          onClick={openInstall}
+          data-tour="install"
+          aria-label="تثبيت التطبيق"
+          title="تثبيت التطبيق"
+          className={`flex items-center gap-2 rounded-lg text-sm text-ink-soft transition hover:bg-brand-50 hover:text-brand-700 ${
+            iconOnly ? 'grid h-9 w-9 place-items-center' : 'flex-1 justify-center gap-1.5 whitespace-nowrap px-1.5 py-2 text-[13px]'
+          }`}
+        >
+          <Download size={18} />
+          {!iconOnly && 'تثبيت التطبيق'}
+        </button>
+      )}
+    </>
+  );
 
   return (
     <div className="min-h-dvh">
@@ -226,8 +274,9 @@ export default function Layout() {
                         to={n.to}
                         end={n.to === '/'}
                         title={collapsed ? n.label : undefined}
+                        data-tour={`nav:${n.to}`}
                         className={({ isActive }) =>
-                          `group relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-[14.5px] transition ${
+                          `group relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-[15.5px] transition ${
                             collapsed ? 'justify-center' : ''
                           } ${
                             isActive
@@ -258,6 +307,7 @@ export default function Layout() {
 
         <div className="relative border-t border-line p-3">
           {!collapsed && (pendingSync > 0 || failed > 0) && <div className="mb-2 flex flex-wrap gap-1.5 px-1">{sync}</div>}
+          <div className={`mb-2 flex gap-1 ${collapsed ? 'flex-col items-center' : ''}`}>{helpButtons(collapsed)}</div>
           <div className={`flex items-center gap-3 rounded-xl p-2 ${collapsed ? 'justify-center' : 'bg-stone-50'}`}>
             <Avatar initial={initial} />
             {!collapsed && (
@@ -284,7 +334,7 @@ export default function Layout() {
           <div className="flex items-center gap-2.5 px-4 py-2.5">
             <Logo className="h-10" />
             {circles.length > 0 && (
-              <div className="min-w-0 flex-1">
+              <div className="min-w-0 flex-1" data-tour="circle">
                 <select
                   aria-label="المجلس"
                   className="w-full truncate rounded-lg border border-line bg-white px-2.5 py-1.5 text-sm text-ink outline-none focus:border-brand-500"
@@ -300,11 +350,14 @@ export default function Layout() {
               </div>
             )}
             <div className="flex items-center gap-1.5">{sync}</div>
+            <div className="flex items-center">{helpButtons(true)}</div>
           </div>
         </header>
 
         <main className="mx-auto max-w-5xl px-4 pb-28 pt-6 lg:px-10 lg:pb-14 lg:pt-10">
-          <Outlet />
+          <Suspense fallback={<Loading />}>
+            <Outlet />
+          </Suspense>
         </main>
       </div>
 
@@ -319,6 +372,7 @@ export default function Layout() {
               <NavLink
                 to={n.to}
                 end={n.to === '/'}
+                data-tour={`nav:${n.to}`}
                 className={({ isActive }) =>
                   `flex flex-col items-center gap-0.5 rounded-xl px-1 py-1.5 text-[11px] transition ${
                     isActive ? 'text-brand-700' : 'text-ink-faint hover:text-ink-soft'
@@ -344,6 +398,7 @@ export default function Layout() {
             <li className="min-w-0 flex-1">
               <button
                 onClick={() => setMore(true)}
+                data-tour="nav:more"
                 className="flex w-full flex-col items-center gap-0.5 rounded-xl px-1 py-1.5 text-[11px] text-ink-faint transition hover:text-ink-soft"
               >
                 <span className="grid h-8 w-12 place-items-center">
@@ -371,6 +426,30 @@ export default function Layout() {
             </li>
           ))}
         </ul>
+        <div className="mt-3 grid grid-cols-2 gap-1.5">
+          <button
+            onClick={() => {
+              setMore(false);
+              setTimeout(startTour, 250);
+            }}
+            className="flex items-center justify-center gap-2 rounded-xl border border-line px-3 py-2.5 text-sm transition hover:bg-stone-50"
+          >
+            <CircleHelp size={17} className="text-brand-600" />
+            جولة تعريفية
+          </button>
+          {!installed && (
+            <button
+              onClick={() => {
+                setMore(false);
+                openInstall();
+              }}
+              className="flex items-center justify-center gap-2 rounded-xl border border-line px-3 py-2.5 text-sm transition hover:bg-stone-50"
+            >
+              <Download size={17} className="text-brand-600" />
+              تثبيت التطبيق
+            </button>
+          )}
+        </div>
         <div className="mt-5 flex items-center gap-3 rounded-2xl bg-stone-50 p-3">
           <Avatar initial={initial} dark />
           <div className="min-w-0 flex-1">
@@ -383,6 +462,9 @@ export default function Layout() {
           </button>
         </div>
       </Sheet>
+
+      {profile && <Tour uid={profile.id} steps={tourSteps} autoStart />}
+      <InstallApp uid={profile?.id} />
     </div>
   );
 }

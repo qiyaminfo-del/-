@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import type { Session as AuthSession } from '@supabase/supabase-js';
 import { supabase } from '@/lib/supabase';
 import { clearFailed, clearOutbox, flush, pendingCount } from '@/lib/offline';
+import { clearWidget } from '@/lib/nativeApp';
 import type { Circle, Profile, RoleKey } from '@/lib/types';
 
 interface RoleRow {
@@ -25,6 +26,28 @@ interface AppState {
   signOut: () => Promise<void>;
 }
 
+// نسخة محفوظة من سياق المستخدم (ملفه وأدواره ومجالسه) لتفتح المنصة فورًا ثم تتحدّث من الخادم.
+// الصلاحيات الحقيقية تفرضها القاعدة دائمًا؛ هذه النسخة للعرض فقط وتُمسح عند الخروج.
+const CTX_KEY = 'qiyam.ctx';
+interface CachedCtx {
+  uid: string;
+  profile: Profile | null;
+  roles: RoleRow[];
+  circles: Circle[];
+}
+function readCtx(uid: string): CachedCtx | null {
+  try {
+    const c = JSON.parse(localStorage.getItem(CTX_KEY) ?? 'null') as CachedCtx | null;
+    return c && c.uid === uid ? c : null;
+  } catch {
+    return null;
+  }
+}
+function pickCircle(list: Circle[], roles: RoleRow[]): string | null {
+  const stored = localStorage.getItem('majales.circle');
+  return (stored && list.some((c) => c.id === stored) ? stored : null) ?? roles[0]?.circle_id ?? list[0]?.id ?? null;
+}
+
 export const useApp = create<AppState>((set, get) => ({
   loading: true,
   auth: null,
@@ -37,11 +60,18 @@ export const useApp = create<AppState>((set, get) => ({
   init: async () => {
     const { data } = await supabase.auth.getSession();
     set({ auth: data.session });
-    if (data.session) await get().refreshContext();
-    set({ loading: false });
+    const cached = data.session ? readCtx(data.session.user.id) : null;
+    if (cached) {
+      set({ ...cached, activeCircleId: pickCircle(cached.circles, cached.roles), loading: false });
+      void get().refreshContext();
+    } else {
+      if (data.session) await get().refreshContext();
+      set({ loading: false });
+    }
 
-    supabase.auth.onAuthStateChange((_event, session) => {
+    supabase.auth.onAuthStateChange((event, session) => {
       set({ auth: session });
+      if (event === 'INITIAL_SESSION') return; // حمّلناه أعلاه للتو
       if (session) void get().refreshContext();
       else set({ profile: null, roles: [], circles: [], activeCircleId: null });
     });
@@ -51,19 +81,27 @@ export const useApp = create<AppState>((set, get) => ({
     const uid = get().auth?.user.id;
     if (!uid) return;
 
-    const [{ data: profile }, { data: roles }, { data: circles }] = await Promise.all([
+    const [p, r, c] = await Promise.all([
       supabase.from('profiles').select('*').eq('id', uid).maybeSingle(),
       supabase.from('roles').select('id, role, circle_id').eq('profile_id', uid).is('revoked_at', null),
       supabase.from('circles').select('*').eq('is_active', true).order('name'),
     ]);
 
+    // تعذّر الاتصال: نُبقي ما هو معروض (أو المحفوظ) بدل تفريغه أو حفظ نسخة ناقصة
+    if (p.error || r.error || c.error) return;
+    const profile = p.data as Profile | null;
+    const roles = r.data as RoleRow[] | null;
+    const circles = c.data as Circle[] | null;
     const list = (circles ?? []) as Circle[];
-    const stored = localStorage.getItem('majales.circle');
-    const active =
-      (stored && list.some((c) => c.id === stored) ? stored : null) ??
-      (roles?.[0] as RoleRow | undefined)?.circle_id ??
-      list[0]?.id ??
-      null;
+    const active = pickCircle(list, (roles ?? []) as RoleRow[]);
+    try {
+      localStorage.setItem(
+        CTX_KEY,
+        JSON.stringify({ uid, profile: profile ?? null, roles: roles ?? [], circles: list } satisfies CachedCtx),
+      );
+    } catch {
+      /* التخزين ممتلئ أو ممنوع: نكمل بلا نسخة محفوظة */
+    }
 
     set({
       profile: (profile as Profile) ?? null,
@@ -92,6 +130,8 @@ export const useApp = create<AppState>((set, get) => ({
     await clearOutbox();
     await clearFailed();
     localStorage.removeItem('majales.circle');
+    localStorage.removeItem(CTX_KEY);
+    void clearWidget();
     set({ pendingSync: 0 });
     await supabase.auth.signOut();
     set({ auth: null, profile: null, roles: [], circles: [], activeCircleId: null });
