@@ -2,8 +2,10 @@ import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { fetchAll, selectIn } from '@/lib/query';
 import { useApp } from '@/store/session';
-import { useCurrentSession } from '@/hooks/useSessions';
-import { Bar, Card, Chip, Empty, Loading, PageHead, Sheet, Stat } from '@/components/ui';
+import { useSessionChoice } from '@/hooks/useSessions';
+import { toast } from '@/components/feedback';
+import { dbMessage } from '@/lib/errors';
+import { Bar, Card, Chip, Empty, Loading, PageHead, SessionPicker, Sheet, Stat } from '@/components/ui';
 import { formatDateTime, formatNumber, percent } from '@/lib/format';
 import { REASON_LABEL, type ProgressState, type Profile, type ReasonCode } from '@/lib/types';
 
@@ -26,7 +28,7 @@ interface TaskLine {
 
 export default function SessionReport() {
   const { profile, activeCircleId } = useApp();
-  const { session } = useCurrentSession();
+  const { session, sessions, choose, loading: sessLoading } = useSessionChoice('report');
   const [lines, setLines] = useState<StudentLine[] | null>(null);
   const [taskLines, setTaskLines] = useState<TaskLine[]>([]);
   const [attendance, setAttendance] = useState({ present: 0, total: 0 });
@@ -116,7 +118,9 @@ export default function SessionReport() {
     void load();
   }, [load]);
 
-  if (!session) return <Empty title="لا توجد جلسة" hint="التقرير يُبنى حول جلسة بعينها." />;
+  if (sessLoading) return <Loading />;
+  if (!session)
+    return <Empty title="لا توجد جلسات بعد" hint="التقرير يُبنى حول مجلس بعينه. أنشئ جلسة من «الإدارة ← الجلسات»." />;
   if (lines === null) return <Loading />;
 
   const completed = lines.filter((l) => l.total > 0 && l.done === l.total).length;
@@ -129,7 +133,8 @@ export default function SessionReport() {
 
   return (
     <>
-      <PageHead title="تقرير المجلس" sub={formatDateTime(session.held_at)} />
+      <PageHead title="تقرير المجلس" sub={`${session.title || 'مجلس'} · ${formatDateTime(session.held_at)}`} />
+      <SessionPicker sessions={sessions} value={session.id} onChange={choose} />
 
       <Card className="mb-4 bg-brand-50 border-brand-200">
         <p className="font-semibold leading-7">
@@ -259,13 +264,18 @@ function StudentSheet({
 
   async function add() {
     if (!draft.trim()) return;
-    await supabase.from('sheikh_notes').insert({
+    const { error } = await supabase.from('sheikh_notes').insert({
       student_id: line.id,
       session_id: sessionId,
-      body: draft.trim(),
+      body: draft.trim().slice(0, 2000),
       created_by: authorId,
     });
+    if (error) {
+      toast(dbMessage(error), 'error');
+      return;
+    }
     setDraft('');
+    toast('حُفظت الملاحظة');
     const { data } = await supabase
       .from('sheikh_notes')
       .select('id, body, created_at')

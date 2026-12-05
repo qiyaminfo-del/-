@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ArrowRight, BookOpenCheck, Layers, UsersRound, type LucideIcon } from 'lucide-react';
-import { useApp, useIsSteward } from '@/store/session';
+import { ArrowRight, BookOpenCheck, Layers, Sprout, UsersRound, type LucideIcon } from 'lucide-react';
+import { useApp, useIsEnrolled, useIsSteward } from '@/store/session';
 import { Empty, Loading, PageHead } from '@/components/ui';
 import { loadCatalog, type WirdCatalog } from './wird/data';
 import DayForm from './wird/DayForm';
@@ -8,13 +8,15 @@ import LevelsAdmin from './wird/LevelsAdmin';
 import StudentsLevels from './wird/StudentsLevels';
 import type { StudentLite } from './admin/shared';
 
-type Tab = 'students' | 'levels';
+type Tab = 'students' | 'levels' | 'mine';
 
 export default function Wird() {
   const { activeCircleId, roles, profile } = useApp();
   const steward = useIsSteward();
   const isWirdOfficer = roles.some((r) => r.role === 'tasks_officer' && r.circle_id === activeCircleId);
   const staff = steward || isWirdOfficer;
+  // عضو في الفريق وطالب في المجلس معًا: له أوراده هو أيضًا
+  const enrolled = useIsEnrolled();
 
   const [catalog, setCatalog] = useState<WirdCatalog | null>(null);
   const [tab, setTab] = useState<Tab>('students');
@@ -71,6 +73,7 @@ export default function Wird() {
   const tabs: { key: Tab; label: string; icon: LucideIcon; show: boolean }[] = [
     { key: 'students', label: 'الطلاب والمستويات', icon: UsersRound, show: true },
     { key: 'levels', label: 'المستويات والعبادات', icon: Layers, show: steward },
+    { key: 'mine', label: 'أورادي', icon: Sprout, show: enrolled },
   ];
 
   return (
@@ -96,7 +99,14 @@ export default function Wird() {
           ))}
       </div>
 
-      {tab === 'levels' && steward ? (
+      {tab === 'mine' && enrolled ? (
+        <DayForm
+          circleId={activeCircleId}
+          studentId={profile.id}
+          catalog={catalog}
+          emptyHint="لم يُحدَّد لك مستوى بعد؛ يحدده الشيخ أو مسؤول الأوراد من قائمة الطلاب."
+        />
+      ) : tab === 'levels' && steward ? (
         <LevelsAdmin circleId={activeCircleId} catalog={catalog} onChanged={() => void load()} />
       ) : (
         <>

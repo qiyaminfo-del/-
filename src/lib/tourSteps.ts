@@ -1,5 +1,5 @@
 /** خطوات الجولة التعريفية: تُبنى من الشاشات الظاهرة للمستخدم فعلًا، فلا يُشرح له ما لا يملكه. */
-import { CircleHelp, Download, Flag, Sparkles, Building2, type LucideIcon } from 'lucide-react';
+import { CircleHelp, Download, Flag, Sparkles, Building2, UserRound, type LucideIcon } from 'lucide-react';
 import type { TourStep } from '@/components/Tour';
 
 interface NavLike {
@@ -18,6 +18,14 @@ const ABOUT: Record<string, { staff: string; student?: string }> = {
     staff: 'مستويات الطلاب وأورادهم: عيّن لكل طالب مستواه، ثم اضغط اسمه لمتابعة أوراده يومًا بيوم.',
     student: 'أورادك اليومية: اختر اليوم وعلّم على ما أنجزته من الورد والعبادات، وكل علامة تُحفظ فورًا.',
   },
+  '/lessons': {
+    staff: 'الدروس: ملخص كل مجلس بعد اعتماده، يراه الطلاب ويرجعون إليه متى شاؤوا.',
+    student: 'الدروس: ملخص كل مجلس بمحاوره وفوائده وتكاليفه، مع التسجيل إن وُجد. راجعه بعد كل مجلس.',
+  },
+  '/me': {
+    staff: 'سجلّي: حضورك ورسومك.',
+    student: 'سجلّي: حضورك مجلسًا مجلسًا ونسبة التزامك، ورسومك وإيصالاتك. لا يراه غيرك وغير المسؤولين.',
+  },
   '/my-list': {
     staff: 'الطلاب المسندون إليك: تواصل مع كل طالب بالواتساب أو الاتصال، وسجّل هل أكّد حضوره المجلس القادم.',
   },
@@ -28,7 +36,7 @@ const ABOUT: Record<string, { staff: string; student?: string }> = {
     staff: 'الرسوم: ما على كل طالب وما دفعه. سجّل دفعة أو إعفاء من سجله، وذكّر المتأخر برسالة واتساب جاهزة.',
   },
   '/tasks': {
-    staff: 'التكاليف: اضغط خانة الطالب لتسجيل حالة التكليف أو لسؤاله عنه.',
+    staff: 'التكاليف: أضف تكاليف المجلس، ثم اضغط خانة الطالب لتسجيل حالته أو سؤاله عنه. اضغط «متعثر» لترى من يحتاج سؤالًا.',
   },
   '/summaries': {
     staff: 'التفريغ: اكتب ملخص المجلس وانشره، والمستهدف خلال ٤٨ ساعة من انعقاده.',
@@ -107,8 +115,15 @@ export function buildTourSteps({
   steps.push({
     target: 'help',
     title: 'الجولة متاحة دائمًا',
-    body: 'من هذا الزر تعيد الجولة في أي وقت، وبجواره اسمك ودورك وزر الخروج.',
+    body: 'من هذا الزر تعيد الجولة في أي وقت.',
     icon: CircleHelp,
+  });
+
+  steps.push({
+    target: 'account',
+    title: 'حسابي',
+    body: 'اضغط صورتك لتعديل اسمك ورقمك، وتغيير كلمة المرور، وتسجيل الخروج.',
+    icon: UserRound,
   });
 
   const has = (to: string) => items.some((n) => n.to === to);

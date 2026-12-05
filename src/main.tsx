@@ -1,6 +1,7 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App';
+import { FeedbackHost } from '@/components/feedback';
 // IBM Plex Sans Arabic (ترخيص OFL مفتوح): نفس خط منصة راصد.
 // وزنان فقط (عادي وعريض) لتخفيف التحميل على شبكات الجوال؛ المتوسط يُعرض عاديًا وشبه العريض عريضًا
 import '@fontsource/ibm-plex-sans-arabic/400.css';
@@ -14,6 +15,7 @@ captureInstallPrompt();
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <App />
+    <FeedbackHost />
   </React.StrictMode>,
 );
 

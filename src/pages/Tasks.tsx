@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { PencilLine, Plus, Trash2 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { fetchAll, selectIn } from '@/lib/query';
 import { dbMessage } from '@/lib/errors';
-import { useApp } from '@/store/session';
-import { useCurrentSession, useTemplates } from '@/hooks/useSessions';
-import { Chip, Empty, Loading, PageHead, Sheet, Stat } from '@/components/ui';
+import { toast, ask } from '@/components/feedback';
+import { useApp, useIsSteward } from '@/store/session';
+import { useSessionChoice, useTemplates } from '@/hooks/useSessions';
+import { Chip, Empty, Loading, PageHead, SearchBox, SessionPicker, Sheet, Stat, matchesName } from '@/components/ui';
 import { fillTemplate, isValidPhone, openWhatsApp } from '@/lib/whatsapp';
 import {
   PROGRESS_LABEL,
@@ -15,6 +17,7 @@ import {
   type ReasonCode,
   type Task,
   type TaskProgress,
+  type TaskType,
 } from '@/lib/types';
 
 const CELL: Record<ProgressState, string> = {
@@ -24,9 +27,13 @@ const CELL: Record<ProgressState, string> = {
   not_started: 'bg-stone-200 text-ink-soft',
 };
 
+type StateFilter = 'all' | 'stalled' | 'none' | 'done';
+
 export default function Tasks() {
-  const { profile, activeCircleId, circles } = useApp();
-  const { session } = useCurrentSession();
+  const { profile, activeCircleId, circles, roles } = useApp();
+  const steward = useIsSteward();
+  const canEdit = steward || roles.some((r) => r.role === 'tasks_officer' && r.circle_id === activeCircleId);
+  const { session, sessions, choose, loading: sessLoading, reload: reloadSessions } = useSessionChoice('tasks');
   const templates = useTemplates();
 
   const [tasks, setTasks] = useState<Task[]>([]);
@@ -34,6 +41,9 @@ export default function Tasks() {
   const [progress, setProgress] = useState<Map<string, TaskProgress>>(new Map());
   const [loading, setLoading] = useState(true);
   const [cell, setCell] = useState<{ task: Task; student: Profile } | null>(null);
+  const [editing, setEditing] = useState<Task | 'new' | null>(null);
+  const [q, setQ] = useState('');
+  const [only, setOnly] = useState<StateFilter>('all');
 
   const circle = circles.find((c) => c.id === activeCircleId);
   const key = (t: string, s: string) => `${t}|${s}`;
@@ -105,71 +115,152 @@ export default function Tasks() {
       },
       { onConflict: 'task_id,student_id' },
     );
-    if (error) alert(dbMessage(error));
+    if (error) toast(dbMessage(error), 'error');
     setCell(null);
     await load();
   }
 
-  if (!session) return <Empty title="لا توجد جلسة" hint="التكاليف تُربط بجلسة. أنشئ جلسة أولًا." />;
-  if (loading) return <Loading />;
-  if (!tasks.length)
-    return (
-      <Empty
-        title="لا تكاليف لهذه الجلسة بعد"
-        hint="يضيفها الشيخ أو مدير المنصة، أو تُستخرج تلقائيًا من ملخص الدرس."
-      />
-    );
+  const stateOf = (t: Task, s: Profile): ProgressState => progress.get(key(t.id, s.id))?.state ?? 'not_started';
+  const shown = students.filter(
+    (s) =>
+      matchesName(s.full_name, q) &&
+      (only === 'all' ||
+        tasks.some((t) => {
+          const st = stateOf(t, s);
+          return only === 'none' ? st === 'not_started' : st === only;
+        })),
+  );
+
+  if (sessLoading) return <Loading />;
+  if (!session)
+    return <Empty title="لا توجد جلسات بعد" hint="التكاليف تُربط بمجلس. أنشئ جلسة من «الإدارة ← الجلسات» أولًا." />;
+
+  const addButton = canEdit && (
+    <button className="btn-primary" onClick={() => setEditing('new')}>
+      <Plus size={17} />
+      تكليف
+    </button>
+  );
+
+  const sheet = editing && (
+    <TaskSheet
+      task={editing === 'new' ? null : editing}
+      sessionId={session.id}
+      authorId={profile?.id ?? null}
+      canDelete={steward}
+      onClose={() => setEditing(null)}
+      onSaved={() => {
+        setEditing(null);
+        void load();
+        void reloadSessions();
+      }}
+    />
+  );
 
   return (
     <>
-      <PageHead title="متابعة التكاليف" sub="اضغط خلية لتسجيل الحالة أو سؤال الطالب" />
+      <PageHead title="متابعة التكاليف" sub="اضغط خلية لتسجيل الحالة أو سؤال الطالب" action={addButton} />
+      <SessionPicker sessions={sessions} value={session.id} onChange={choose} label="تكاليف" />
 
-      <div className="mb-4 grid grid-cols-3 gap-2">
-        <Stat label="منجز" value={stats.done} tone="good" />
-        <Stat label="متعثر" value={stats.stalled} tone="bad" />
-        <Stat label="لم يُسجَّل" value={stats.none} />
-      </div>
+      {loading ? (
+        <Loading />
+      ) : !tasks.length ? (
+        <Empty
+          title="لا تكاليف لهذا المجلس بعد"
+          hint={
+            canEdit
+              ? 'أضفها بزر «تكليف» أعلاه، أو اكتبها في ملخص الدرس واضغط «استخراج التكاليف».'
+              : 'يضيفها الشيخ أو مسؤول التكاليف، أو تُستخرج تلقائيًا من ملخص الدرس.'
+          }
+        />
+      ) : (
+        <>
+          <div className="mb-4 grid grid-cols-3 gap-2">
+            <Stat label="منجز" value={stats.done} tone="good" onClick={() => setOnly(only === 'done' ? 'all' : 'done')} />
+            <Stat
+              label="متعثر"
+              value={stats.stalled}
+              tone="bad"
+              onClick={() => setOnly(only === 'stalled' ? 'all' : 'stalled')}
+            />
+            <Stat label="لم يُسجَّل" value={stats.none} onClick={() => setOnly(only === 'none' ? 'all' : 'none')} />
+          </div>
 
-      <div className="scroll-x card p-0">
-        <table className="w-full border-collapse text-sm">
-          <thead>
-            <tr className="border-b border-line">
-              <th className="sticky start-0 bg-white p-3 text-start font-semibold">الطالب</th>
-              {tasks.map((t) => (
-                <th key={t.id} className="min-w-28 p-3 text-center font-semibold">
-                  <div className="truncate">{t.title}</div>
-                  <div className="mt-0.5 text-[11px] font-normal text-ink-faint">
-                    {TASK_TYPE_LABEL[t.type]}
-                  </div>
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {students.map((s) => (
-              <tr key={s.id} className="border-b border-line last:border-0">
-                <td className="sticky start-0 bg-white p-3 font-medium">
-                  <span className="block max-w-36 truncate">{s.full_name}</span>
-                </td>
-                {tasks.map((t) => {
-                  const p = progress.get(key(t.id, s.id));
-                  const state: ProgressState = p?.state ?? 'not_started';
-                  return (
-                    <td key={t.id} className="p-2 text-center">
-                      <button
-                        onClick={() => setCell({ task: t, student: s })}
-                        className={`h-9 w-full rounded-lg text-xs font-medium transition active:scale-95 ${CELL[state]}`}
-                      >
-                        {PROGRESS_LABEL[state]}
-                      </button>
+          <SearchBox value={q} onChange={setQ} placeholder="ابحث عن طالب" />
+          {only !== 'all' && (
+            <div className="mb-3 flex items-center gap-2 text-sm text-ink-soft">
+              يعرض من عنده تكليف «{PROGRESS_LABEL[only === 'none' ? 'not_started' : only]}» فقط
+              <button className="font-semibold text-brand-700 underline" onClick={() => setOnly('all')}>
+                عرض الكل
+              </button>
+            </div>
+          )}
+
+          <div className="scroll-x card p-0">
+            <table className="w-full border-collapse text-sm">
+              <thead>
+                <tr className="border-b border-line">
+                  <th className="sticky start-0 z-10 bg-white p-3 text-start font-semibold">الطالب</th>
+                  {tasks.map((t) => (
+                    <th key={t.id} className="min-w-28 p-2 text-center font-semibold">
+                      {canEdit ? (
+                        <button
+                          onClick={() => setEditing(t)}
+                          className="group w-full rounded-lg px-1.5 py-1 hover:bg-stone-50"
+                          title="تعديل التكليف"
+                        >
+                          <span className="flex items-center justify-center gap-1">
+                            <span className="truncate">{t.title}</span>
+                            <PencilLine size={12} className="shrink-0 text-ink-faint group-hover:text-brand-600" />
+                          </span>
+                          <span className="mt-0.5 block text-[11px] font-normal text-ink-faint">
+                            {TASK_TYPE_LABEL[t.type]}
+                          </span>
+                        </button>
+                      ) : (
+                        <>
+                          <div className="truncate">{t.title}</div>
+                          <div className="mt-0.5 text-[11px] font-normal text-ink-faint">{TASK_TYPE_LABEL[t.type]}</div>
+                        </>
+                      )}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {shown.map((s) => (
+                  <tr key={s.id} className="border-b border-line last:border-0">
+                    <td className="sticky start-0 z-10 bg-white p-3 font-medium">
+                      <span className="block max-w-36 truncate">{s.full_name}</span>
                     </td>
-                  );
-                })}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+                    {tasks.map((t) => {
+                      const state = stateOf(t, s);
+                      return (
+                        <td key={t.id} className="p-2 text-center">
+                          <button
+                            onClick={() => setCell({ task: t, student: s })}
+                            aria-label={`${s.full_name}: ${t.title}، ${PROGRESS_LABEL[state]}`}
+                            className={`h-9 w-full rounded-lg text-xs font-medium transition active:scale-95 ${CELL[state]}`}
+                          >
+                            {PROGRESS_LABEL[state]}
+                          </button>
+                        </td>
+                      );
+                    })}
+                  </tr>
+                ))}
+                {!shown.length && (
+                  <tr>
+                    <td colSpan={tasks.length + 1} className="p-6 text-center text-sm text-ink-soft">
+                      لا أحد يطابق البحث.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
 
       {cell && (
         <CellSheet
@@ -182,7 +273,114 @@ export default function Tasks() {
           onSet={setState}
         />
       )}
+      {sheet}
     </>
+  );
+}
+
+const TYPES = Object.keys(TASK_TYPE_LABEL) as TaskType[];
+
+function TaskSheet({
+  task,
+  sessionId,
+  authorId,
+  canDelete,
+  onClose,
+  onSaved,
+}: {
+  task: Task | null;
+  sessionId: string;
+  authorId: string | null;
+  canDelete: boolean;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const [type, setType] = useState<TaskType>(task?.type ?? 'worship');
+  const [title, setTitle] = useState(task?.title ?? '');
+  const [description, setDescription] = useState(task?.description ?? '');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+
+  async function save() {
+    if (!title.trim()) return setErr('اكتب عنوان التكليف.');
+    setBusy(true);
+    setErr(null);
+    const row = { type, title: title.trim().slice(0, 300), description: description.trim().slice(0, 2000) || null };
+    const { error } = task
+      ? await supabase.from('tasks').update(row).eq('id', task.id)
+      : await supabase.from('tasks').insert({ ...row, session_id: sessionId, created_by: authorId });
+    setBusy(false);
+    if (error) return setErr(dbMessage(error));
+    toast(task ? 'حُفظ التعديل' : 'أُضيف التكليف');
+    onSaved();
+  }
+
+  async function remove() {
+    if (!task) return;
+    const ok = await ask({
+      title: `حذف «${task.title}»؟`,
+      body: 'يُحذف معه ما سُجّل من إنجاز الطلاب فيه، ولا يمكن التراجع.',
+      confirm: 'حذف التكليف',
+      danger: true,
+    });
+    if (!ok) return;
+    const { error } = await supabase.from('tasks').delete().eq('id', task.id);
+    if (error) return setErr(dbMessage(error));
+    toast('حُذف التكليف');
+    onSaved();
+  }
+
+  return (
+    <Sheet open onClose={onClose} title={task ? 'تعديل التكليف' : 'تكليف جديد'}>
+      <p className="label">النوع</p>
+      <div className="mb-4 grid grid-cols-4 gap-1.5">
+        {TYPES.map((t) => (
+          <button
+            key={t}
+            type="button"
+            aria-pressed={type === t}
+            onClick={() => setType(t)}
+            className={`rounded-xl py-2.5 text-sm font-medium transition ${
+              type === t ? 'bg-brand-600 text-white' : 'border border-line bg-white text-ink-soft hover:bg-stone-50'
+            }`}
+          >
+            {TASK_TYPE_LABEL[t]}
+          </button>
+        ))}
+      </div>
+      <label className="label" htmlFor="task-title">
+        العنوان
+      </label>
+      <input
+        id="task-title"
+        className="field"
+        maxLength={300}
+        placeholder="مثال: ورد يومي من سورة البقرة"
+        value={title}
+        onChange={(e) => setTitle(e.target.value)}
+      />
+      <label className="label mt-4" htmlFor="task-desc">
+        تفاصيل (اختياري)
+      </label>
+      <textarea
+        id="task-desc"
+        className="field min-h-20"
+        maxLength={2000}
+        placeholder="مثال: صفحتان بعد الفجر"
+        value={description}
+        onChange={(e) => setDescription(e.target.value)}
+      />
+      {err && <p className="mt-3 text-sm text-rose-700">{err}</p>}
+      <button className="btn-primary mt-4 w-full" disabled={busy} onClick={() => void save()}>
+        {busy ? 'جارٍ الحفظ…' : task ? 'حفظ التعديل' : 'إضافة التكليف'}
+      </button>
+      {task && canDelete && (
+        <button className="btn mt-2 w-full text-rose-700 hover:bg-rose-50" onClick={() => void remove()}>
+          <Trash2 size={16} />
+          حذف التكليف
+        </button>
+      )}
+    </Sheet>
   );
 }
 

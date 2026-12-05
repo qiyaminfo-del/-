@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Eye, EyeOff, KeyRound, Plus, ShieldOff, ShieldCheck, UserPlus, Wand2 } from 'lucide-react';
+import { Eye, EyeOff, GraduationCap, KeyRound, Plus, ShieldOff, ShieldCheck, UserPlus, Wand2 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { fetchAll, selectIn } from '@/lib/query';
 import { dbMessage } from '@/lib/errors';
@@ -7,6 +7,7 @@ import { membersApi } from '@/lib/membersApi';
 import { STAFF_ROLES, normalizeUsername, passwordError, usernameError } from '@/lib/members';
 import { useApp } from '@/store/session';
 import { Card, Chip, Empty, Loading, Sheet } from '@/components/ui';
+import { ask } from '@/components/feedback';
 import { ROLE_LABEL, type Assignment, type Profile, type RoleKey, type StudentGroup } from '@/lib/types';
 import { SCOPED_ROLES, loadGroups, loadStudents, type StudentLite } from './shared';
 
@@ -92,6 +93,8 @@ export default function Members({ circleId }: { circleId: string }) {
   );
 
   const open = people?.find((p) => p.profile.id === openId) ?? null;
+  // من في الفريق وهو طالب منتسب في المجلس أيضًا (الدوران يجتمعان)
+  const enrolledIds = useMemo(() => new Set(students.map((s) => s.id)), [students]);
 
   if (people === null) return <Loading />;
 
@@ -133,6 +136,7 @@ export default function Members({ circleId }: { circleId: string }) {
                   )}
                   {p.disabled_at && <Chip tone="bad">معطّل</Chip>}
                   {p.id === me?.id && <Chip tone="info">أنت</Chip>}
+                  {enrolledIds.has(p.id) && <Chip tone="good">طالب أيضًا</Chip>}
                 </div>
                 <div className="mt-1.5 flex flex-wrap gap-1.5">
                   {roles.map((r) => (
@@ -176,6 +180,7 @@ export default function Members({ circleId }: { circleId: string }) {
           circleId={circleId}
           person={open}
           isSelf={open.profile.id === me?.id}
+          isStudent={enrolledIds.has(open.profile.id)}
           allRoles={allRoles.filter((r) => r.profile_id === open.profile.id)}
           assignments={assignments}
           students={students}
@@ -344,6 +349,7 @@ function MemberSheet({
   circleId,
   person,
   isSelf,
+  isStudent,
   allRoles,
   assignments,
   students,
@@ -355,6 +361,7 @@ function MemberSheet({
   circleId: string;
   person: Person;
   isSelf: boolean;
+  isStudent: boolean;
   allRoles: RoleRow[];
   assignments: Assignment[];
   students: StudentLite[];
@@ -390,6 +397,30 @@ function MemberSheet({
     onChanged();
   }
 
+  // الانتساب كطالب: يكتبه المدير أو الشيخ فقط (enrollments_write = is_steward)
+  async function toggleStudent() {
+    if (
+      isStudent &&
+      !(await ask({
+        title: `إخراج ${p.full_name} من طلاب المجلس؟`,
+        body: 'تبقى أدواره في الفريق كما هي، ويختفي من كشوف الحضور والتواصل والتكاليف. سجله السابق لا يُحذف إن كان له إيصالات.',
+        confirm: 'إخراجه من الطلاب',
+        danger: true,
+      }))
+    )
+      return;
+    setBusy('student');
+    setMsg(null);
+    const { error } = isStudent
+      ? await supabase.from('enrollments').delete().eq('circle_id', circleId).eq('student_id', p.id)
+      : await supabase.from('enrollments').insert({ circle_id: circleId, student_id: p.id });
+    setBusy(null);
+    if (error) say('bad', dbMessage(error));
+    else say('good', isStudent ? 'أُخرج من طلاب المجلس.' : 'أصبح طالبًا في المجلس مع بقاء أدواره.');
+    if (isSelf) void useApp.getState().refreshContext(); // تظهر «سجلّي» و«أورادي» فورًا
+    onChanged();
+  }
+
   async function saveName() {
     if (!name.trim() || name.trim() === p.full_name) return;
     const { error } = await supabase.from('profiles').update({ full_name: name.trim() }).eq('id', p.id);
@@ -412,7 +443,16 @@ function MemberSheet({
   }
 
   async function setDisabled(disabled: boolean) {
-    if (disabled && !confirm(`تعطيل حساب ${p.full_name}؟ يفقد كل صلاحياته ولا يستطيع الدخول.`)) return;
+    if (
+      disabled &&
+      !(await ask({
+        title: `تعطيل حساب ${p.full_name}؟`,
+        body: 'يفقد كل صلاحياته فورًا ولا يستطيع الدخول، ويمكنك إعادة تفعيله لاحقًا.',
+        confirm: 'تعطيل الحساب',
+        danger: true,
+      }))
+    )
+      return;
     setBusy('disable');
     const res = await membersApi<{ warning?: string }>({ action: 'set_disabled', target_id: p.id, disabled });
     setBusy(null);
@@ -484,6 +524,24 @@ function MemberSheet({
           })}
         </div>
         {isSelf && <p className="mt-1.5 text-xs text-ink-faint">لا يمكنك سحب دور المدير من نفسك.</p>}
+      </section>
+
+      <section className="mb-6">
+        <h3 className="display mb-2 text-xl">طالب في المجلس</h3>
+        <div className="flex items-center gap-3 rounded-xl border border-line px-3 py-2.5">
+          <GraduationCap size={18} className={isStudent ? 'text-emerald-700' : 'text-ink-faint'} />
+          <p className="flex-1 text-sm">
+            {isStudent ? 'منتسب طالبًا: يُحضَّر ويُتابَع ويرى سجلّه وأوراده' : 'ليس طالبًا في هذا المجلس'}
+          </p>
+          <button
+            className={isStudent ? 'btn-ghost shrink-0 text-rose-700' : 'btn-primary shrink-0'}
+            disabled={busy === 'student'}
+            onClick={() => void toggleStudent()}
+          >
+            {isStudent ? 'إخراجه' : 'ضمّه طالبًا'}
+          </button>
+        </div>
+        <p className="mt-1.5 text-xs text-ink-faint">يجتمع الدوران: يبقى في الفريق ويُعامَل طالبًا في الوقت نفسه.</p>
       </section>
 
       {!isSelf && (

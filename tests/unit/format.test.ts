@@ -32,8 +32,8 @@ describe('تواريخ نسبية', () => {
     expect(relativeDay('2026-11-09T12:00:00Z')).toBe('بعد يومين');
     expect(relativeDay('2026-11-10T12:00:00Z')).toContain('بعد');
     expect(relativeDay('2026-11-10T12:00:00Z')).toContain('أيام');
-    expect(relativeDay('2026-11-20T12:00:00Z')).toContain('أسابيع');
-    expect(relativeDay('2027-02-01T12:00:00Z')).toContain('شهور');
+    expect(relativeDay('2026-11-20T12:00:00Z')).toBe('بعد أسبوعين');
+    expect(relativeDay('2027-02-01T12:00:00Z')).toContain('أشهر');
     for (const iso of ['2026-11-08T12:00:00Z', '2026-11-12T12:00:00Z', '2026-12-30T12:00:00Z']) {
       expect(relativeDay(iso)).not.toMatch(/-|−|منذ/);
     }
@@ -44,8 +44,10 @@ describe('تواريخ نسبية', () => {
     expect(relativeDay('2026-11-07T08:00:00Z')).toBe('اليوم');
     expect(relativeDay('2026-11-06T08:00:00Z')).toBe('أمس');
     expect(relativeDay('2026-11-04T12:00:00Z')).toContain('أيام');
-    expect(relativeDay('2026-10-20T12:00:00Z')).toContain('أسابيع');
-    expect(relativeDay('2026-07-01T12:00:00Z')).toContain('شهور');
+    expect(relativeDay('2026-10-20T12:00:00Z')).toBe('منذ أسبوعين');
+    expect(relativeDay('2026-07-01T12:00:00Z')).toContain('أشهر');
+    // التمييز العربي: «يومين» لا «٢ أيام»
+    expect(relativeDay('2026-11-05T08:00:00Z')).toBe('منذ يومين');
   });
 });
 

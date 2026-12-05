@@ -21,7 +21,7 @@ describe('الجولة التعريفية', () => {
       canInstall: true,
     });
     const targets = steps.map((s) => s.target);
-    expect(targets).toEqual([undefined, 'nav:/', 'nav:/wird', 'install', 'help', undefined]);
+    expect(targets).toEqual([undefined, 'nav:/', 'nav:/wird', 'install', 'help', 'account', undefined]);
     expect(steps.find((s) => s.target === 'nav:/wird')!.body).toContain('أورادك اليومية');
     expect(steps[steps.length - 1].body).toContain('«الأوراد»');
     expect(steps.some((s) => s.target === 'nav:/admin')).toBe(false);

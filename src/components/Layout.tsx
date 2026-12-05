@@ -1,7 +1,9 @@
 import { NavLink, Outlet } from 'react-router-dom';
 import { Suspense, useEffect, useState, type ReactNode } from 'react';
 import {
+  BookOpen,
   BookOpenCheck,
+  IdCard,
   Building2,
   ChartPie,
   ChartColumn,
@@ -29,6 +31,8 @@ import { Tour, startTour } from '@/components/Tour';
 import { InstallApp } from '@/components/InstallApp';
 import { openInstall, useInstall } from '@/lib/install';
 import { buildTourSteps } from '@/lib/tourSteps';
+import { ask } from '@/components/feedback';
+import { AccountSheet } from '@/components/AccountSheet';
 
 interface NavItem {
   to: string;
@@ -46,6 +50,9 @@ const NAV: NavItem[] = [
   { to: '/tasks', label: 'التكاليف', icon: ListChecks, roles: ['tasks_officer'], group: 'daily' },
   { to: '/summaries', label: 'التفريغ', icon: NotebookPen, roles: ['transcription_officer'], group: 'daily' },
   { to: '/wird', label: 'الأوراد', icon: BookOpenCheck, roles: 'all', group: 'daily' },
+  { to: '/lessons', label: 'الدروس', icon: BookOpen, roles: 'all', group: 'daily' },
+  // سجل الحضور والرسوم الشخصي: للطالب المنتسب (ولو كان في الفريق أيضًا)
+  { to: '/me', label: 'سجلّي', icon: IdCard, roles: 'all', group: 'daily' },
   { to: '/report', label: 'تقرير المجلس', icon: ChartColumn, roles: ['sheikh', 'admin'], group: 'oversight' },
   { to: '/team', label: 'أداء الفريق', icon: UsersRound, roles: ['sheikh', 'admin'], group: 'oversight' },
   {
@@ -92,7 +99,9 @@ export default function Layout() {
   const [failed, setFailed] = useState(0);
   const [collapsed, setCollapsed] = useState(readCollapsed);
   const [more, setMore] = useState(false);
+  const [account, setAccount] = useState(false);
   const { installed } = useInstall();
+  const enrolled = useApp((s) => !!s.activeCircleId && s.enrolledIn.includes(s.activeCircleId));
 
   useEffect(() => {
     const refresh = () => {
@@ -118,7 +127,14 @@ export default function Layout() {
   async function showFailed() {
     const ops = await failedOps();
     const lines = ops.slice(0, 10).map((o) => `• ${o.table}: ${o.error}`).join('\n');
-    if (confirm(`تعذّر رفع ${ops.length} تسجيلات ورفضتها القاعدة:\n${lines}\n\nإخفاء هذا التنبيه؟`)) {
+    if (
+      await ask({
+        title: `تعذّر رفع ${ops.length} تسجيلات`,
+        body: `رفضتها قاعدة البيانات، غالبًا لأن الطالب خارج نطاقك أو أُغلق الكشف:\n${lines}`,
+        confirm: 'إخفاء التنبيه',
+        cancel: 'إبقاؤه',
+      })
+    ) {
       await clearFailed();
       setFailed(0);
     }
@@ -130,9 +146,18 @@ export default function Layout() {
   const steward = here.some((r) => r.role === 'admin' || r.role === 'sheikh');
   const isAdmin = here.some((r) => r.role === 'admin');
   const myRoles = new Set(here.map((r) => r.role));
+  const staff = here.some((r) => r.role !== 'student');
   const visible = NAV.filter((n) =>
     // الإدارة (الأدوار والنطاقات) للمدير وحده؛ الشيخ يرى بقية الشاشات
-    n.to === '/admin' ? isAdmin : n.roles === 'all' || steward || n.roles.some((r) => myRoles.has(r)),
+    // حساب لم يُضمّ لأي مجلس بعد: الرئيسية وحدها (تشرح له ما ينتظره)
+    !circles.length
+      ? n.to === '/'
+      : n.to === '/admin'
+      ? isAdmin
+      : n.to === '/me'
+        ? // سجلّي لكل طالب منتسب، ولو كان في الفريق أيضًا (طالب ومسؤول تواصل مثلًا)
+          enrolled || !staff
+        : n.roles === 'all' || steward || n.roles.some((r) => myRoles.has(r)),
   );
 
   const topRole = ROLE_PRIORITY.find((r) => myRoles.has(r));
@@ -176,10 +201,17 @@ export default function Layout() {
   );
 
   // الشريط السفلي للهاتف: أول ٤ شاشات + «المزيد» إن زادت عن ٥
-  const bottomItems = visible.length > 5 ? visible.slice(0, 4) : visible;
-  const overflow = visible.length > 5 ? visible.slice(4) : [];
+  // الشيخ والمدير: الإشراف أولًا (التقرير والتكاليف) لا شاشات المسؤولين التنفيذية
+  const STEWARD_FIRST = ['/', '/report', '/tasks', '/attendance'];
+  const ordered = steward
+    ? [
+        ...STEWARD_FIRST.map((to) => visible.find((n) => n.to === to)).filter((n): n is NavItem => !!n),
+        ...visible.filter((n) => !STEWARD_FIRST.includes(n.to)),
+      ]
+    : visible;
+  const bottomItems = ordered.length > 5 ? ordered.slice(0, 4) : ordered;
+  const overflow = ordered.length > 5 ? ordered.slice(4) : [];
 
-  const staff = here.some((r) => r.role !== 'student');
   const tourSteps = buildTourSteps({
     items: visible,
     overflow: overflow.map((n) => n.to),
@@ -308,14 +340,22 @@ export default function Layout() {
         <div className="relative border-t border-line p-3">
           {!collapsed && (pendingSync > 0 || failed > 0) && <div className="mb-2 flex flex-wrap gap-1.5 px-1">{sync}</div>}
           <div className={`mb-2 flex gap-1 ${collapsed ? 'flex-col items-center' : ''}`}>{helpButtons(collapsed)}</div>
-          <div className={`flex items-center gap-3 rounded-xl p-2 ${collapsed ? 'justify-center' : 'bg-stone-50'}`}>
-            <Avatar initial={initial} />
-            {!collapsed && (
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-semibold">{name || 'مستخدم'}</p>
-                <p className="truncate text-xs text-ink-soft">{topRole ? ROLE_LABEL[topRole] : 'طالب'}</p>
-              </div>
-            )}
+          <div className={`flex items-center gap-1 rounded-xl p-1.5 ${collapsed ? 'flex-col' : 'bg-stone-50'}`}>
+            <button
+              onClick={() => setAccount(true)}
+              aria-label="حسابي"
+              data-tour="account"
+              title="حسابي"
+              className="flex min-w-0 flex-1 items-center gap-3 rounded-lg p-0.5 text-start transition hover:bg-white"
+            >
+              <Avatar initial={initial} />
+              {!collapsed && (
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-semibold">{name || 'مستخدم'}</span>
+                  <span className="block truncate text-xs text-ink-soft">{topRole ? ROLE_LABEL[topRole] : 'طالب'}</span>
+                </span>
+              )}
+            </button>
             <button
               onClick={() => void signOut()}
               aria-label="تسجيل الخروج"
@@ -351,6 +391,14 @@ export default function Layout() {
             )}
             <div className="flex items-center gap-1.5">{sync}</div>
             <div className="flex items-center">{helpButtons(true)}</div>
+            <button
+              onClick={() => setAccount(true)}
+              aria-label="حسابي"
+              data-tour="account"
+              className="display grid h-9 w-9 shrink-0 place-items-center rounded-full bg-brand-600 text-base text-white ring-2 ring-brand-100"
+            >
+              {initial}
+            </button>
           </div>
         </header>
 
@@ -465,6 +513,7 @@ export default function Layout() {
 
       {profile && <Tour uid={profile.id} steps={tourSteps} autoStart />}
       <InstallApp uid={profile?.id} />
+      <AccountSheet open={account} onClose={() => setAccount(false)} />
     </div>
   );
 }
