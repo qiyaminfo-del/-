@@ -41,7 +41,8 @@ const officers: Row[] = [
   { id: 'o2', full_name: 'طارق السعدني' },
   { id: 'o3', full_name: 'مصطفى عادل' },
   { id: 'o4', full_name: 'كريم رضوان' },
-  { id: 'o5', full_name: 'ياسر بدوي', username: 'yasser', account_kind: 'staff', disabled_at: at(-2) },
+  { id: 'o5', full_name: 'ياسر بدوي', username: 'yasser', account_kind: 'staff' },
+  { id: 'o6', full_name: 'الشيخ عبد الله', username: 'sheikh', account_kind: 'staff' },
 ];
 
 const circles: Row[] = [
@@ -52,6 +53,8 @@ const circles: Row[] = [
 const enrollments: Row[] = students.map((s, i) => ({
   id: `en${i}`, circle_id: 'c1', student_id: s.id, fee_plan_id: i === 3 ? null : 'fp1', exempt_reason: i === 8 ? 'يتيم' : null, status: 'active',
 }));
+// مسؤول التواصل طالب في المجلس أيضًا (لاختبار اجتماع الدورين)
+enrollments.push({ id: 'en-o1', circle_id: 'c1', student_id: 'o1', fee_plan_id: null, exempt_reason: null, status: 'active' });
 
 const paid = [300, 150, 300, 0, 100, 300, 0, 50, 0, 200];
 const balance: Row[] = students.map((s, i) => {
@@ -80,25 +83,31 @@ const tables: Record<string, Row[]> = {
     { id: 'r4', profile_id: 'o3', circle_id: 'c1', role: 'finance_officer', revoked_at: null, scope_all: false },
     { id: 'r5', profile_id: 'o4', circle_id: 'c1', role: 'tasks_officer', revoked_at: null, scope_all: true },
     { id: 'r6', profile_id: 'o5', circle_id: 'c1', role: 'transcription_officer', revoked_at: null, scope_all: false },
+    { id: 'r7', profile_id: 'o6', circle_id: 'c1', role: 'sheikh', revoked_at: null, scope_all: true },
   ],
   assignments: ['r2', 'r3', 'r4', 'r5'].flatMap((r, k) =>
     students.slice(0, 6 + k).map((s) => ({ id: `${r}-${s.id}`, role_id: r, student_id: s.id, revoked_at: null })),
   ),
   sessions: [
     { id: 's1', circle_id: 'c1', title: 'مجلس السيرة النبوية', held_at: at(3), status: 'scheduled', recording_url: null },
-    { id: 's2', circle_id: 'c1', title: 'مجلس تزكية النفس', held_at: at(-4), status: 'closed', recording_url: null },
+    { id: 's2', circle_id: 'c1', title: 'مجلس تزكية النفس', held_at: at(-4), status: 'closed', recording_url: 'https://example.com/tazkiya' },
     { id: 's3', circle_id: 'c1', title: 'مجلس فقه الصيام', held_at: at(-11), status: 'closed', recording_url: null },
   ],
-  attendance: students.flatMap((s, i) => (state[i] ? [{ id: `a${i}`, session_id: 's1', student_id: s.id, state: state[i] }] : [])),
+  attendance: [
+    ...students.flatMap((s, i): Row[] => (state[i] ? [{ id: `a${i}`, session_id: 's1', student_id: s.id, state: state[i] }] : [])),
+    ...students.map((s, i): Row => ({ id: `b${i}`, session_id: 's2', student_id: s.id, state: i % 4 === 3 ? 'absent' : 'present', arrived_at: at(-4) })),
+    { id: 'c0', session_id: 's3', student_id: 'st0', state: 'late', arrived_at: at(-11, 20) },
+  ],
   contacts_log: students.slice(0, 7).map((s, i) => ({
     id: `cl${i}`, session_id: 's1', student_id: s.id, by_profile_id: 'o1',
     outcome: ['confirmed', 'confirmed', 'no_answer', 'apologized', 'confirmed', 'confirmed', 'no_answer'][i],
     contacted_at: at(-i / 2, 18),
   })),
   tasks: [
-    { id: 't1', session_id: 's1', type: 'worship', title: 'ورد يومي من سورة البقرة', description: 'صفحتان بعد الفجر', created_at: at(-1) },
-    { id: 't2', session_id: 's1', type: 'research', title: 'بحث في معنى الإخلاص', description: null, created_at: at(-1) },
-    { id: 't3', session_id: 's1', type: 'activity', title: 'زيارة مريض', description: null, created_at: at(-1) },
+    // تكاليف تُستخرج من ملخص المجلس بعد انعقاده، فتُربط بالجلسة السابقة لا القادمة
+    { id: 't1', session_id: 's2', type: 'worship', title: 'ورد يومي من سورة البقرة', description: 'صفحتان بعد الفجر', created_at: at(-1) },
+    { id: 't2', session_id: 's2', type: 'research', title: 'بحث في معنى الإخلاص', description: null, created_at: at(-1) },
+    { id: 't3', session_id: 's2', type: 'activity', title: 'زيارة مريض', description: null, created_at: at(-1) },
   ],
   task_progress: students.flatMap((s, i) =>
     (['done', 'partial', 'stalled', 'not_started'] as const).flatMap((st, k) =>
@@ -107,7 +116,14 @@ const tables: Record<string, Row[]> = {
         : [],
     ),
   ),
-  summaries: [{ id: 'sm2', session_id: 's2', summary_md: '## المحاور\n- الإخلاص', status: 'published', published_at: at(-3) }],
+  summaries: [
+    {
+      id: 'sm2', session_id: 's2', status: 'published', published_at: at(-3),
+      summary_md:
+        '## المحاور\n- معنى التزكية وأنها عمل القلب قبل الجوارح\n- أثر الصحبة الصالحة\n\n## الفوائد\n- من أصلح سريرته أصلح الله علانيته\n\n## التكاليف المطلوبة\n- [عبادة] ورد يومي من سورة البقرة\n- [بحث] بحث في معنى الإخلاص',
+    },
+    { id: 'sm3', session_id: 's3', summary_md: '## المحاور\n- أحكام الصيام', status: 'pending_review', published_at: null },
+  ],
   wa_templates: [
     { id: 'w1', circle_id: null, key: 'invite', label: 'دعوة أولى', body: 'السلام عليكم {اسم_الطالب}، نسعد بدعوتك لحضور {اسم_المجلس}.' },
     { id: 'w2', circle_id: null, key: 'absence', label: 'افتقاد بعد الغياب', body: 'افتقدناك {اسم_الطالب}.' },
@@ -193,6 +209,8 @@ class Query implements PromiseLike<{ data: unknown; error: null; count: number |
   neq(c: string, v: unknown) { this.filters.push((r) => r[c] !== v); return this; }
   gt(c: string, v: unknown) { this.filters.push((r) => Number(r[c]) > Number(v)); return this; }
   gte(c: string, v: unknown) { this.filters.push((r) => String(r[c]) >= String(v)); return this; }
+  lte(c: string, v: unknown) { this.filters.push((r) => String(r[c]) <= String(v)); return this; }
+  lt(c: string, v: unknown) { this.filters.push((r) => String(r[c]) < String(v)); return this; }
   in(c: string, vs: unknown[]) { this.filters.push((r) => vs.includes(r[c])); return this; }
   is(c: string, v: unknown) { this.filters.push((r) => (v === null ? r[c] == null : r[c] === v)); return this; }
   or() { return this; }
@@ -224,7 +242,14 @@ class Query implements PromiseLike<{ data: unknown; error: null; count: number |
   }
 }
 
-const session = { user: { id: 'me', email: 'demo@majales.local' } };
+// ‎?as=student|contact|attendance|finance|tasks|transcription|sheikh|new لمعاينة الواجهة بعين كل دور
+const AS: Record<string, string> = {
+  student: 'st0', contact: 'o1', attendance: 'o2', finance: 'o3', tasks: 'o4', transcription: 'o5', sheikh: 'o6', new: 'nobody',
+};
+const asParam = new URLSearchParams(location.search).get('as') ?? '';
+const session = { user: { id: AS[asParam] ?? 'me', email: 'demo@majales.local' } };
+// حساب جديد لم يُضمّ لأي مجلس
+if (asParam === 'new') tables.circles = [];
 
 export const isConfigured = true;
 export const supabase = {

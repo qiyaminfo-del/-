@@ -4,6 +4,7 @@ import { supabase } from '@/lib/supabase';
 import { fetchAll } from '@/lib/query';
 import { dbMessage } from '@/lib/errors';
 import { Chip, Empty, Loading, Sheet } from '@/components/ui';
+import { ask } from '@/components/feedback';
 import type { StudentGroup } from '@/lib/types';
 import { loadGroups, loadStudents, type StudentLite } from './shared';
 
@@ -164,7 +165,15 @@ function GroupSheet({
   }
 
   async function remove() {
-    if (!confirm(`حذف مجموعة «${group.name}»؟ لا يُحذف أي طالب، لكن من رُبط بها يفقد نطاقه عليها.`)) return;
+    if (
+      !(await ask({
+        title: `حذف مجموعة «${group.name}»؟`,
+        body: 'لا يُحذف أي طالب، لكن من رُبط بها من الفريق يفقد نطاقه عليها.',
+        confirm: 'حذف المجموعة',
+        danger: true,
+      }))
+    )
+      return;
     const { error } = await supabase.from('student_groups').delete().eq('id', group.id);
     if (error) return setErr(dbMessage(error));
     onChanged();

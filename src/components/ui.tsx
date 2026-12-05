@@ -1,5 +1,8 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import { Inbox, Loader2, X, type LucideIcon } from 'lucide-react';
+import { CalendarDays, ChevronDown, Inbox, Loader2, Search, X, type LucideIcon } from 'lucide-react';
+import { arDigits, formatDateTime, formatNumber } from '@/lib/format';
+import { sessionTag } from '@/lib/sessions';
+import type { Session } from '@/lib/types';
 
 /* ---------- بطاقة ---------- */
 export function Card({ children, className = '' }: { children: ReactNode; className?: string }) {
@@ -69,7 +72,9 @@ export function Stat({
       }`}
     >
       <span className={`absolute inset-x-0 top-0 h-[3px] ${tones.bar} opacity-70`} />
-      <div className={`display text-[32px] leading-none ${tones.num}`}>{value}</div>
+      <div className={`display text-[32px] leading-none ${tones.num}`}>
+        {typeof value === 'number' ? formatNumber(value) : arDigits(value)}
+      </div>
       <div className="mt-1.5 text-xs text-ink-soft">{label}</div>
     </Tag>
   );
@@ -111,21 +116,22 @@ export function AutoField({
   const [local, setLocal] = useState(value == null ? '' : String(value));
   const [state, setState] = useState<'idle' | 'saving' | 'saved'>('idle');
   const timer = useRef<number>();
-  const first = useRef(true);
+  // آخر قيمة محفوظة: لا نحفظ إلا ما غيّره المستخدم فعلًا (لا عند الفتح، ولا مرتين في وضع التطوير)
+  const saved = useRef(value == null ? '' : String(value));
   const id = useId();
 
   useEffect(() => {
-    setLocal(value == null ? '' : String(value));
+    const v = value == null ? '' : String(value);
+    saved.current = v;
+    setLocal(v);
   }, [value]);
 
   useEffect(() => {
-    if (first.current) {
-      first.current = false;
-      return;
-    }
+    if (local === saved.current) return;
     window.clearTimeout(timer.current);
     setState('saving');
     timer.current = window.setTimeout(async () => {
+      saved.current = local;
       await onSave(local);
       setState('saved');
       window.setTimeout(() => setState('idle'), 1500);
@@ -133,6 +139,17 @@ export function AutoField({
     return () => window.clearTimeout(timer.current);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [local]);
+
+  // إغلاق النافذة قبل انقضاء مهلة الحفظ لا يُضيّع آخر ما كُتب
+  const latest = useRef({ local, onSave });
+  latest.current = { local, onSave };
+  useEffect(
+    () => () => {
+      const { local: v, onSave: save } = latest.current;
+      if (v !== saved.current) void save(v);
+    },
+    [],
+  );
 
   return (
     <div>
@@ -240,4 +257,83 @@ export function Bar({ value, tone = 'brand' }: { value: number; tone?: 'brand' |
       <div className={`h-full rounded-full transition-[width] duration-700 ${colors[tone]}`} style={{ width: `${v}%` }} />
     </div>
   );
+}
+
+/* ---------- اختيار الجلسة ---------- */
+export function SessionPicker({
+  sessions,
+  value,
+  onChange,
+  label = 'المجلس',
+}: {
+  sessions: Session[];
+  value: string | null;
+  onChange: (id: string) => void;
+  label?: string;
+}) {
+  const id = useId();
+  if (sessions.length < 2) return null;
+  return (
+    <div className="no-print mb-5 flex items-center gap-2.5 rounded-2xl border border-line bg-white px-3.5 py-2 shadow-card">
+      <CalendarDays size={17} className="shrink-0 text-brand-500" />
+      <label htmlFor={id} className="shrink-0 text-[13px] text-ink-soft">
+        {label}
+      </label>
+      <select
+        id={id}
+        className="min-w-0 flex-1 appearance-none truncate bg-transparent py-1 text-sm font-semibold text-ink outline-none"
+        value={value ?? ''}
+        onChange={(e) => onChange(e.target.value)}
+      >
+        {sessions.map((s) => (
+          <option key={s.id} value={s.id}>
+            {(s.title || 'مجلس') + ' · ' + formatDateTime(s.held_at) + ' · ' + sessionTag(s)}
+          </option>
+        ))}
+      </select>
+      <ChevronDown size={16} className="pointer-events-none shrink-0 text-ink-faint" />
+    </div>
+  );
+}
+
+/* ---------- بحث في القوائم ---------- */
+export function SearchBox({
+  value,
+  onChange,
+  placeholder = 'ابحث بالاسم',
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  placeholder?: string;
+}) {
+  return (
+    <div className="relative mb-3">
+      <Search size={17} className="pointer-events-none absolute start-3.5 top-1/2 -translate-y-1/2 text-ink-faint" />
+      <input
+        type="search"
+        aria-label={placeholder}
+        className="field ps-10"
+        placeholder={placeholder}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+      />
+    </div>
+  );
+}
+
+/** مطابقة عربية مرنة: تتجاهل الهمزات والتاء المربوطة والتشكيل */
+export function normalizeAr(s: string): string {
+  return s
+    .replace(/[ً-ٰٟ]/g, '')
+    .replace(/[أإآٱ]/g, 'ا')
+    .replace(/ة/g, 'ه')
+    .replace(/ى/g, 'ي')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
+}
+
+export function matchesName(name: string | null | undefined, q: string): boolean {
+  if (!q.trim()) return true;
+  return normalizeAr(name ?? '').includes(normalizeAr(q));
 }

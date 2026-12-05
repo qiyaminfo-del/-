@@ -37,6 +37,8 @@ const TeamReport = lazyPage(() => import('@/pages/TeamReport'));
 const Admin = lazyPage(() => import('@/pages/Admin'));
 const Wird = lazyPage(() => import('@/pages/Wird'));
 const Reports = lazyPage(() => import('@/pages/Reports'));
+const Lessons = lazyPage(() => import('@/pages/Lessons'));
+const Me = lazyPage(() => import('@/pages/Me'));
 
 export default function App() {
   const { loading, auth, init } = useApp();
@@ -62,6 +64,8 @@ export default function App() {
           <Route path="team" element={<TeamReport />} />
           <Route path="wird" element={<Wird />} />
           <Route path="reports" element={<Reports />} />
+          <Route path="lessons" element={<Lessons />} />
+          <Route path="me" element={<Me />} />
           <Route path="admin" element={<Admin />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>

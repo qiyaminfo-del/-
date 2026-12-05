@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Clock3, PencilLine } from 'lucide-react';
+import { CheckCheck, Clock3, PencilLine } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
+import { dbMessage } from '@/lib/errors';
 import { fetchAll, selectIn } from '@/lib/query';
-import { useApp } from '@/store/session';
-import { useCurrentSession, useTemplates } from '@/hooks/useSessions';
-import { Card, Chip, Empty, Loading, PageHead, Sheet, Stat } from '@/components/ui';
+import { useApp, useIsSteward } from '@/store/session';
+import { useSessionChoice, useTemplates } from '@/hooks/useSessions';
+import { ask, toast } from '@/components/feedback';
+import { Card, Chip, Empty, Loading, PageHead, SearchBox, SessionPicker, Sheet, Stat, matchesName } from '@/components/ui';
 import { writeOrQueue, pendingCount } from '@/lib/offline';
 import { fillTemplate, isValidPhone, openWhatsApp } from '@/lib/whatsapp';
-import { formatDateTime, formatTime } from '@/lib/format';
+import { formatDateTime, formatNumber, formatTime } from '@/lib/format';
 import {
   ATTENDANCE_CYCLE,
   ATTENDANCE_LABEL,
@@ -48,7 +50,10 @@ const TONE: Record<AttendanceState, string> = {
 
 export default function Attendance() {
   const { profile, activeCircleId, circles, setPendingSync } = useApp();
-  const { session, reload } = useCurrentSession();
+  const { session, sessions, choose, reload, loading: sessLoading } = useSessionChoice('current');
+  const steward = useIsSteward();
+  const [q, setQ] = useState('');
+  const [only, setOnly] = useState<AttendanceState | 'unmarked' | null>(null);
   const templates = useTemplates();
   const [rows, setRows] = useState<Row[] | null>(null);
   const [names, setNames] = useState<Map<string, string>>(new Map());
@@ -117,7 +122,7 @@ export default function Attendance() {
         updated_by: markMap.get(p.id)?.updated_by ?? null,
         updated_at: markMap.get(p.id)?.updated_at ?? null,
         confirmed: confirmSet.has(p.id),
-        history: h ? `${h.attended} من ${h.total}` : 'أول مجلس',
+        history: h ? `${formatNumber(h.attended)} من ${formatNumber(h.total)}` : 'أول مجلس',
       };
     });
 
@@ -162,7 +167,7 @@ export default function Attendance() {
     void pendingCount().then(setPendingSync);
     if (result === 'rejected') {
       setRows((prev) => prev?.map((r) => (r.id === row.id ? row : r)) ?? prev);
-      alert('رفضت القاعدة التسجيل. تأكد أن هذا الطالب ضمن نطاقك، وأن وقت الوصول قريب من موعد الجلسة.');
+      toast('رفضت القاعدة التسجيل. تأكد أن هذا الطالب ضمن نطاقك، وأن وقت الوصول قريب من موعد الجلسة.', 'error');
       return false;
     }
     return true;
@@ -179,6 +184,14 @@ export default function Attendance() {
     if (!session) return;
     // غير المسجَّلين يُعتبرون غائبين عند الإغلاق
     const missing = (rows ?? []).filter((r) => !r.state);
+    const ok = await ask({
+      title: 'إغلاق كشف الحضور؟',
+      body: missing.length
+        ? `${formatNumber(missing.length)} لم يُسجَّل لهم شيء، وسيُسجَّلون «غائب». يمكنك تعديل أي سجل لاحقًا بالقلم.`
+        : 'سُجّل الجميع. بعد الإغلاق يظهر زر «افتقاد» بجوار الغائبين لمراسلتهم.',
+      confirm: 'إغلاق الكشف',
+    });
+    if (!ok) return;
     for (const r of missing) {
       await writeOrQueue(
         'attendance',
@@ -189,18 +202,31 @@ export default function Attendance() {
     const { error } = await supabase.from('sessions').update({ status: 'closed' }).eq('id', session.id);
     if (error) {
       // الغياب حُفظ أو انتظر المزامنة؛ الإغلاق نفسه يحتاج اتصالًا
-      alert('سُجّل الغياب، لكن تعذّر إغلاق الكشف الآن. أعد المحاولة عند عودة الاتصال.');
-    }
+      toast('سُجّل الغياب، لكن تعذّر إغلاق الكشف الآن. أعد المحاولة عند عودة الاتصال.', 'error');
+    } else toast('أُغلق الكشف');
     void pendingCount().then(setPendingSync);
     await reload();
     await load();
   }
 
+  async function reopen() {
+    if (!session) return;
+    const { error } = await supabase.from('sessions').update({ status: 'scheduled' }).eq('id', session.id);
+    if (error) return toast(dbMessage(error), 'error');
+    toast('أُعيد فتح الكشف');
+    await reload();
+  }
+
   const absentTemplate = templates.find((t) => t.key === 'absence');
 
+  if (sessLoading) return <Loading />;
   if (!session)
-    return <Empty title="لا توجد جلسة" hint="أنشئ جلسة من لوحة الإدارة قبل فتح كشف الحضور." />;
+    return <Empty title="لا توجد جلسات بعد" hint="أنشئ جلسة من «الإدارة ← الجلسات» قبل فتح كشف الحضور." />;
   if (rows === null) return <Loading />;
+  const shown = rows.filter(
+    (r) => matchesName(r.full_name, q) && (!only || (only === 'unmarked' ? !r.state : r.state === only)),
+  );
+  const toggle = (k: AttendanceState | 'unmarked') => setOnly((o) => (o === k ? null : k));
 
   const closed = session.status === 'closed';
 
@@ -208,10 +234,16 @@ export default function Attendance() {
     <>
       <PageHead
         title="كشف الحضور"
-        sub={formatDateTime(session.held_at)}
+        sub={`${session.title || 'مجلس'} · ${formatDateTime(session.held_at)}`}
         action={
           closed ? (
-            <Chip tone="neutral">الكشف مغلق</Chip>
+            steward ? (
+              <button className="btn-ghost" onClick={() => void reopen()}>
+                إعادة فتح الكشف
+              </button>
+            ) : (
+              <Chip tone="neutral">الكشف مغلق</Chip>
+            )
           ) : (
             <button className="btn-primary" onClick={() => void closeSheet()}>
               إغلاق الكشف
@@ -220,22 +252,36 @@ export default function Attendance() {
         }
       />
 
+      <SessionPicker sessions={sessions} value={session.id} onChange={choose} label="كشف" />
+
       <div className="mb-4 grid grid-cols-4 gap-2">
-        <Stat label="حاضر" value={stats.present} tone="good" />
-        <Stat label="متأخر" value={stats.late} tone="warn" />
-        <Stat label="غائب" value={stats.absent} tone="bad" />
-        <Stat label="لم يُسجَّل" value={stats.unmarked} />
+        <Stat label="حاضر" value={stats.present} tone="good" onClick={() => toggle('present')} />
+        <Stat label="متأخر" value={stats.late} tone="warn" onClick={() => toggle('late')} />
+        <Stat label="غائب" value={stats.absent} tone="bad" onClick={() => toggle('absent')} />
+        <Stat label="لم يُسجَّل" value={stats.unmarked} onClick={() => toggle('unmarked')} />
       </div>
+
+      {rows.length > 6 && <SearchBox value={q} onChange={setQ} />}
+      {only && (
+        <div className="mb-3 flex items-center gap-2 text-sm text-ink-soft">
+          يعرض «{only === 'unmarked' ? 'لم يُسجَّل' : ATTENDANCE_LABEL[only]}» فقط
+          <button className="font-semibold text-brand-700 underline" onClick={() => setOnly(null)}>
+            عرض الكل
+          </button>
+        </div>
+      )}
 
       {rows.length === 0 ? (
         <Empty title="لا طلاب في هذا المجلس" hint="أضف الطلاب من شاشة «قائمتي» أولًا." />
       ) : (
         <div className="space-y-2">
-          {rows.map((r) => (
+          {!shown.length && <p className="py-6 text-center text-sm text-ink-soft">لا أحد يطابق البحث.</p>}
+          {shown.map((r) => (
             <Card key={r.id} className="flex items-center gap-3">
               <button
                 disabled={closed}
                 onClick={() => void cycle(r)}
+                aria-label={`${r.full_name}: ${r.state ? ATTENDANCE_LABEL[r.state] : 'لم يُسجَّل'}، اضغط للتغيير`}
                 className={`min-w-20 rounded-xl px-3 py-2.5 text-sm font-semibold transition active:scale-95 ${
                   r.state ? TONE[r.state] : 'bg-stone-100 text-ink-soft'
                 }`}
@@ -244,11 +290,14 @@ export default function Attendance() {
               </button>
 
               <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-2">
-                  <span className="truncate font-semibold">{r.full_name}</span>
-                  {r.confirmed && <Chip tone="info">أكّد الحضور</Chip>}
-                </div>
+                <p className="truncate font-semibold">{r.full_name}</p>
                 <p className="flex flex-wrap items-center gap-x-2 text-xs text-ink-soft">
+                  {r.confirmed && (
+                    <span className="flex items-center gap-0.5 font-medium text-sky-700">
+                      <CheckCheck size={13} />
+                      أكّد
+                    </span>
+                  )}
                   <span>حضر {r.history}</span>
                   {r.arrived_at && (
                     <span className="flex items-center gap-1 text-ink">

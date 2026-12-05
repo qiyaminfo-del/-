@@ -3,6 +3,7 @@ import { Plus, Trash2 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { dbMessage } from '@/lib/errors';
 import { Chip, Empty, Sheet } from '@/components/ui';
+import { ask } from '@/components/feedback';
 import { WIRD_KIND_LABEL, type WirdKind, type WirdLevel } from '@/lib/types';
 import type { WirdCatalog } from './data';
 
@@ -258,7 +259,7 @@ function LevelSheet({
   }
 
   async function remove() {
-    if (!level || !confirm(`حذف «${level.name}»؟`)) return;
+    if (!level || !(await ask({ title: `حذف «${level.name}»؟`, confirm: 'حذف المستوى', danger: true }))) return;
     const { error } = await supabase.from('wird_levels').delete().eq('id', level.id);
     if (error) {
       return setErr(

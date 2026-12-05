@@ -37,13 +37,14 @@ const circle = (id: string, extra: Partial<Circle> = {}): Circle => ({
 
 const role = (r: RoleKey, circle_id: string) => ({ id: `${r}-${circle_id}`, role: r, circle_id });
 
-const setApp = (roles: ReturnType<typeof role>[], active: string, circles: Circle[]) =>
+const setApp = (roles: ReturnType<typeof role>[], active: string, circles: Circle[], enrolledIn: string[] = []) =>
   useApp.setState({
     loading: false,
     auth: { user: { id: 'me' } } as never,
     profile: { id: 'me', full_name: 'محسن علي' } as never,
     roles,
     circles,
+    enrolledIn,
     activeCircleId: active,
     pendingSync: 0,
   });
@@ -73,13 +74,19 @@ describe('القائمة السفلية تتبع دورك في المجلس ال
   it('الطالب بلا أدوار لا يرى إلا الرئيسية', () => {
     setApp([], 'A', [circle('A')]);
     renderLayout();
-    expect(navLabels()).toEqual(['الرئيسية', 'الأوراد']);
+    expect(navLabels()).toEqual(['الرئيسية', 'الأوراد', 'الدروس', 'سجلّي']);
   });
 
   it('مسؤول الحضور يرى الحضور فقط (لا رسوم ولا إدارة)', () => {
     setApp([role('attendance_officer', 'A')], 'A', [circle('A')]);
     renderLayout();
-    expect(navLabels()).toEqual(['الرئيسية', 'الحضور', 'الأوراد', 'التقارير']);
+    expect(navLabels()).toEqual(['الرئيسية', 'الحضور', 'الأوراد', 'الدروس', 'التقارير']);
+  });
+
+  it('طالب ومسؤول حضور معًا: يرى شاشات دوره و«سجلّي» في مجلسه فقط', () => {
+    setApp([role('attendance_officer', 'A')], 'A', [circle('A'), circle('B')], ['A']);
+    renderLayout();
+    expect(navLabels()).toEqual(['الرئيسية', 'الحضور', 'الأوراد', 'الدروس', 'سجلّي', 'التقارير']);
   });
 
   it('المدير يرى كل الشاشات في مجلسه', () => {
@@ -93,6 +100,7 @@ describe('القائمة السفلية تتبع دورك في المجلس ال
       'التكاليف',
       'التفريغ',
       'الأوراد',
+      'الدروس',
       'تقرير المجلس',
       'أداء الفريق',
       'التقارير',
@@ -103,7 +111,7 @@ describe('القائمة السفلية تتبع دورك في المجلس ال
   it('مدير مجلس A لا يرى أزرار الإدارة وهو في مجلس B', () => {
     setApp([role('admin', 'A')], 'B', [circle('A'), circle('B')]);
     renderLayout();
-    expect(navLabels()).toEqual(['الرئيسية', 'الأوراد']);
+    expect(navLabels()).toEqual(['الرئيسية', 'الأوراد', 'الدروس', 'سجلّي']);
   });
 
   it('مدير المجلس الأب يدير المجلس الخاص التابع له', () => {
@@ -167,7 +175,13 @@ describe('الشريط الجانبي والسفلي', () => {
   it('الشريط السفلي للهاتف: ٥ شاشات أو أقل تظهر كلها بلا «المزيد»', () => {
     setApp([role('attendance_officer', 'A')], 'A', [circle('A')]);
     renderLayout();
-    expect(bottomNav().getAllByRole('link').map((a) => a.textContent)).toEqual(['الرئيسية', 'الحضور', 'الأوراد', 'التقارير']);
+    expect(bottomNav().getAllByRole('link').map((a) => a.textContent)).toEqual([
+      'الرئيسية',
+      'الحضور',
+      'الأوراد',
+      'الدروس',
+      'التقارير',
+    ]);
     expect(bottomNav().queryByRole('button', { name: /المزيد/ })).not.toBeInTheDocument();
   });
 
@@ -175,11 +189,26 @@ describe('الشريط الجانبي والسفلي', () => {
     setApp([role('admin', 'A')], 'A', [circle('A')]);
     renderLayout();
     const user = userEvent.setup();
-    expect(bottomNav().getAllByRole('link')).toHaveLength(4);
+    // المدير والشيخ: الإشراف أولًا على الهاتف
+    expect(bottomNav().getAllByRole('link').map((a) => a.textContent)).toEqual([
+      'الرئيسية',
+      'تقرير المجلس',
+      'التكاليف',
+      'الحضور',
+    ]);
     await user.click(bottomNav().getByRole('button', { name: /المزيد/ }));
     const dialog = await screen.findByRole('dialog', { name: 'المزيد' });
     const rest = within(dialog).getAllByRole('link').map((a) => a.textContent);
-    expect(rest).toEqual(['التكاليف', 'التفريغ', 'الأوراد', 'تقرير المجلس', 'أداء الفريق', 'التقارير', 'الإدارة']);
+    expect(rest).toEqual([
+      'قائمتي',
+      'الرسوم',
+      'التفريغ',
+      'الأوراد',
+      'الدروس',
+      'أداء الفريق',
+      'التقارير',
+      'الإدارة',
+    ]);
     expect(within(dialog).getByRole('button', { name: /خروج/ })).toBeInTheDocument();
   });
 

@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { fetchAll, selectIn } from '@/lib/query';
+import { studentsInScope } from '@/lib/scope';
 import { dbMessage } from '@/lib/errors';
+import { toast } from '@/components/feedback';
 import { useApp } from '@/store/session';
 import { useCurrentSession, useTemplates } from '@/hooks/useSessions';
-import { Bar, Card, Chip, Empty, Loading, PageHead, Sheet, Stat } from '@/components/ui';
+import { Bar, Card, Chip, Empty, Loading, PageHead, SearchBox, Sheet, Stat, matchesName } from '@/components/ui';
+import { Phone, UserPlus } from 'lucide-react';
 import { fillTemplate, isValidPhone, openWhatsApp } from '@/lib/whatsapp';
 import { formatDateTime, percent, relativeDay } from '@/lib/format';
 import { CONTACT_LABEL, type ContactOutcome, type Profile } from '@/lib/types';
@@ -13,6 +16,8 @@ interface Row extends Profile {
   outcome: ContactOutcome | null;
   contacted_at: string | null;
 }
+
+const CONTACT_TEMPLATE_ORDER = ['invite', 'remind', 'absence', 'summary'];
 
 const ORDER: Record<string, number> = { none: 0, no_answer: 1, apologized: 2, wrong_number: 3, confirmed: 4 };
 
@@ -24,6 +29,8 @@ export default function MyList() {
   const [rows, setRows] = useState<Row[] | null>(null);
   const [waFor, setWaFor] = useState<Row | null>(null);
   const [adding, setAdding] = useState(false);
+  const [q, setQ] = useState('');
+  const [only, setOnly] = useState<'confirmed' | 'no_answer' | 'left' | null>(null);
 
   const circle = circles.find((c) => c.id === activeCircleId);
   const myRoleId = roles.find((r) => r.role === 'contact_officer' && r.circle_id === activeCircleId)?.id;
@@ -32,20 +39,15 @@ export default function MyList() {
     if (!activeCircleId) return;
     setRows(null);
 
-    // نطاقي: الطلاب المُسنَدون لي. المدير/الشيخ يرى الجميع.
-    let studentIds: Set<string> | null = null;
-    if (myRoleId) {
-      const data = await fetchAll<{ student_id: string }>(() =>
-        supabase.from('assignments').select('id, student_id').eq('role_id', myRoleId).is('revoked_at', null),
+    // نطاقي: من يغطيهم دوري (بالاسم أو بالمجموعة أو كل المجلس). المدير/الشيخ بلا دور تواصل يرى الجميع.
+    let ids: string[];
+    if (myRoleId) ids = await studentsInScope(myRoleId, activeCircleId);
+    else {
+      const enrolled = await fetchAll<{ student_id: string }>(() =>
+        supabase.from('enrollments').select('id, student_id').eq('circle_id', activeCircleId),
       );
-      studentIds = new Set(data.map((a) => a.student_id));
+      ids = enrolled.map((e) => e.student_id);
     }
-
-    const enrolled = await fetchAll<{ student_id: string }>(() =>
-      supabase.from('enrollments').select('id, student_id').eq('circle_id', activeCircleId),
-    );
-    let ids = enrolled.map((e) => e.student_id);
-    if (studentIds) ids = ids.filter((id) => studentIds!.has(id));
 
     if (!ids.length) {
       setRows([]);
@@ -98,7 +100,11 @@ export default function MyList() {
   }, [rows]);
 
   async function record(student: Row, outcome: ContactOutcome) {
-    if (!session || !profile) return;
+    if (!profile) return;
+    if (!session) {
+      toast('لا توجد جلسة قادمة لتسجيل التأكيد عليها. اطلب من مدير المنصة إنشاءها.', 'error');
+      return;
+    }
     const { error } = await supabase.from('contacts_log').insert({
       session_id: session.id,
       student_id: student.id,
@@ -106,13 +112,20 @@ export default function MyList() {
       outcome,
       channel: 'whatsapp',
     });
-    if (error) alert(dbMessage(error));
+    if (error) toast(dbMessage(error), 'error');
+    else toast(`${student.full_name}: ${CONTACT_LABEL[outcome]}`);
     setWaFor(null);
     await load();
   }
 
   if (!activeCircleId) return <Empty title="لا يوجد مجلس نشط" hint="اختر مجلسًا من الأعلى أولًا." />;
   if (rows === null) return <Loading />;
+  const shown = rows.filter(
+    (r) =>
+      matchesName(r.full_name, q) &&
+      (!only || (only === 'left' ? !r.outcome : r.outcome === only)),
+  );
+  const toggle = (k: 'confirmed' | 'no_answer' | 'left') => setOnly((o) => (o === k ? null : k));
 
   return (
     <>
@@ -121,16 +134,17 @@ export default function MyList() {
         sub={session ? `التأكيد لمجلس ${formatDateTime(session.held_at)}` : 'لا توجد جلسة قادمة بعد'}
         action={
           <button className="btn-primary" onClick={() => setAdding(true)}>
-            + طالب
+            <UserPlus size={17} />
+            طالب
           </button>
         }
       />
 
       <div className="mb-3 grid grid-cols-4 gap-2">
-        <Stat label="في نطاقي" value={stats.total} />
-        <Stat label="مؤكد" value={stats.confirmed} tone="good" />
-        <Stat label="لم يرد" value={stats.noAnswer} tone="warn" />
-        <Stat label="متبقٍّ" value={stats.left} tone={stats.left ? 'bad' : 'good'} />
+        <Stat label="في نطاقي" value={stats.total} onClick={() => setOnly(null)} />
+        <Stat label="مؤكد" value={stats.confirmed} tone="good" onClick={() => toggle('confirmed')} />
+        <Stat label="لم يرد" value={stats.noAnswer} tone="warn" onClick={() => toggle('no_answer')} />
+        <Stat label="متبقٍّ" value={stats.left} tone={stats.left ? 'bad' : 'good'} onClick={() => toggle('left')} />
       </div>
 
       <div className="mb-4">
@@ -140,14 +154,25 @@ export default function MyList() {
         </p>
       </div>
 
+      {rows.length > 6 && <SearchBox value={q} onChange={setQ} />}
+      {only && (
+        <div className="mb-3 flex items-center gap-2 text-sm text-ink-soft">
+          يعرض «{only === 'left' ? 'متبقٍّ' : CONTACT_LABEL[only]}» فقط
+          <button className="font-semibold text-brand-700 underline" onClick={() => setOnly(null)}>
+            عرض الكل
+          </button>
+        </div>
+      )}
+
       {rows.length === 0 ? (
         <Empty
           title="قائمتك فارغة"
-          hint="أضف طالبًا بزر «+ طالب»، أو اطلب من مدير المنصة أن يُسنِد لك طلابًا."
+          hint="أضف طالبًا بزر «طالب» أعلاه، أو اطلب من مدير المنصة أن يُسنِد لك طلابًا."
         />
       ) : (
         <div className="space-y-2">
-          {rows.map((r) => (
+          {!shown.length && <p className="py-6 text-center text-sm text-ink-soft">لا أحد يطابق البحث.</p>}
+          {shown.map((r) => (
             <PersonCard key={r.id} row={r} onWhatsApp={() => setWaFor(r)} onRecord={(o) => void record(r, o)} />
           ))}
         </div>
@@ -248,7 +273,7 @@ function WaSheet({
   circleName: string;
   when: string;
   where: string;
-  templates: { id: string; label: string; body: string }[];
+  templates: { id: string; key?: string; label: string; body: string }[];
   onClose: () => void;
   onRecord: (o: ContactOutcome) => void;
 }) {
@@ -258,19 +283,33 @@ function WaSheet({
     التاريخ: when,
     المكان: where,
   };
-  const [text, setText] = useState(() =>
-    templates.length ? fillTemplate(templates[0].body, vars) : `السلام عليكم ${row.full_name}`,
+  // قوالب التواصل وحدها (لا الرسوم ولا التكاليف)، مرتبة بحسب حال الطالب:
+  // لم يُتواصل معه = دعوة، ثم تذكير قبل المجلس، ثم افتقاد للغائب
+  const usable = CONTACT_TEMPLATE_ORDER.map((k) => templates.find((t) => t.key === k)).filter(
+    (t): t is (typeof templates)[number] => !!t,
   );
+  const list = usable.length ? usable : templates;
+  const preferred = list.find((t) => t.key === (row.outcome ? 'remind' : 'invite')) ?? list[0];
+  const [text, setText] = useState(() =>
+    preferred ? fillTemplate(preferred.body, vars) : `السلام عليكم ${row.full_name}`,
+  );
+  const [picked, setPicked] = useState(preferred?.id ?? null);
 
   return (
     <Sheet open onClose={onClose} title={`رسالة إلى ${row.full_name}`}>
-      {templates.length > 1 && (
+      {list.length > 1 && (
         <div className="mb-3 flex flex-wrap gap-2">
-          {templates.map((t) => (
+          {list.map((t) => (
             <button
               key={t.id}
-              className="btn-ghost px-3 py-1.5 text-xs"
-              onClick={() => setText(fillTemplate(t.body, vars))}
+              aria-pressed={picked === t.id}
+              className={`chip border px-3 py-1.5 text-xs transition ${
+                picked === t.id ? 'border-brand-600 bg-brand-50 text-brand-800' : 'border-line bg-white text-ink-soft'
+              }`}
+              onClick={() => {
+                setPicked(t.id);
+                setText(fillTemplate(t.body, vars));
+              }}
             >
               {t.label}
             </button>
@@ -281,14 +320,22 @@ function WaSheet({
       <textarea className="field min-h-36" value={text} onChange={(e) => setText(e.target.value)} />
       <p className="mt-1.5 text-xs text-ink-soft">عدّل النص كما تشاء قبل الإرسال.</p>
 
-      <button
-        className="btn-wa mt-3 w-full"
-        onClick={() => {
-          if (row.phone) openWhatsApp(row.phone, text);
-        }}
-      >
-        فتح واتساب
-      </button>
+      <div className="mt-3 flex gap-2">
+        <button
+          className="btn-wa flex-1"
+          onClick={() => {
+            if (row.phone) openWhatsApp(row.phone, text);
+          }}
+        >
+          فتح واتساب
+        </button>
+        {row.phone && (
+          <a href={`tel:${row.phone.replace(/[^\d+]/g, '')}`} className="btn-ghost px-4" aria-label={`اتصال بـ ${row.full_name}`}>
+            <Phone size={17} />
+            اتصال
+          </a>
+        )}
+      </div>
 
       <p className="mt-5 mb-2 text-sm font-medium">بعد المحادثة، سجّل النتيجة:</p>
       <div className="grid grid-cols-3 gap-2">
@@ -302,6 +349,9 @@ function WaSheet({
           لم يرد
         </button>
       </div>
+      <button className="btn mt-2 w-full text-xs text-ink-soft hover:bg-stone-50" onClick={() => onRecord('wrong_number')}>
+        الرقم خاطئ
+      </button>
     </Sheet>
   );
 }

@@ -4,6 +4,7 @@ import { supabase } from '@/lib/supabase';
 import { dbMessage } from '@/lib/errors';
 import { DUE_TONE, exemptionError, paymentError } from '@/lib/fees';
 import { Chip, Loading, Sheet } from '@/components/ui';
+import { ask, askText } from '@/components/feedback';
 import { formatDate, formatDateTime, formatMoney, formatNumber } from '@/lib/format';
 import { DUE_STATUS_LABEL, METHOD_LABEL, type FeeDue, type FeePlan, type Payment, type PaymentMethod } from '@/lib/types';
 
@@ -65,8 +66,16 @@ export default function StudentFees({
   const unlinked = payments.filter((p) => !p.due_id);
 
   async function reverse(p: Payment) {
-    const why = prompt(`سبب عكس الإيصال رقم ${p.receipt_no}؟ (يبقى في السجل)`);
-    if (!why?.trim()) return;
+    const why = await askText({
+      title: `عكس الإيصال رقم ${p.receipt_no}`,
+      body: 'يُسجَّل قيد عكسي بنفس المبلغ بالسالب، ويبقى الإيصال الأصلي وسبب العكس في السجل.',
+      label: 'سبب العكس',
+      placeholder: 'مثال: سُجّل المبلغ لطالب آخر بالخطأ',
+      confirm: 'عكس الإيصال',
+      danger: true,
+      minLength: 3,
+    });
+    if (!why) return;
     setError(null);
     const { error: e } = await supabase.from('payments').insert({
       enrollment_id: p.enrollment_id,
@@ -80,7 +89,8 @@ export default function StudentFees({
   }
 
   async function removeDue(d: FeeDue) {
-    if (!confirm(`حذف «${d.label}»؟ (لا دفعات عليها)`)) return;
+    if (!(await ask({ title: `حذف «${d.label}»؟`, body: 'لا دفعات عليها، فلن يتأثر أي إيصال.', confirm: 'حذف', danger: true })))
+      return;
     const { error: e } = await supabase.from('fee_dues').delete().eq('id', d.id);
     if (e) return setError(dbMessage(e));
     await changed();
